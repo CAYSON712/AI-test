@@ -272,11 +272,28 @@ def run_dataset(req_type, dataset_path, executor_mode, runs, out_path, system=No
     # 这里改为 <结果目录>/_progress_<需求类型>.jsonl，与运行实例无关。
     # 需要重头跑时：删除该文件，或设 RESUME=0。
     _out_dir_ = os.path.dirname(str(out_path)) or "."
-    _progress_path = os.path.join(_out_dir_, f"_progress_{req_type}.jsonl")
+    # ⚠ 进度文件名必须带「系统 + 数据集」指纹，不能只用 req_type：
+    #   实测 2026-11-13：PocketStore 与 POS Local 的需求类型同为 A，共用
+    #   _progress_A.jsonl → 两个系统的用例记录混在一起（一份文件里既有
+    #   "新建税率/batch_item_status" 又有 "查询Local店铺经营汇总"）。续跑时
+    #   按 uid 回填会串系统，状态被污染，并在跑到一半崩溃。
+    #   加指纹后各系统的进度互不可见，从根上避免串台。
+    def _slug(s, default="na"):
+        s = str(s or "").strip() or default
+        # 保留中文/字母/数字，其余压成下划线，避免非法文件名
+        out = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in s)
+        return out[:40] or default
+
+    _prog_key = f"{req_type}_{_slug(system)}_{_slug(os.path.splitext(dataset_name)[0])}"
+    _progress_path = os.path.join(_out_dir_, f"_progress_{_prog_key}.jsonl")
     _done_cache = {}          # uid -> 该用例累计的分维度评分记录
     _resume = os.environ.get("RESUME", "1") not in ("0", "false", "False")
     if _resume and os.path.exists(_progress_path):
         try:
+            # 只接受「当前数据集里真实存在的用例ID」：即使进度文件被同名复用，
+            # 也不会把外来记录回填进本次结果（双保险，配合上面的文件名指纹）。
+            _valid_uids = {str(c.get("用例ID") or "") for c in cases} - {""}
+            _rejected = 0
             with open(_progress_path, encoding="utf-8") as _pf:
                 for _line in _pf:
                     _line = _line.strip()
@@ -284,9 +301,16 @@ def run_dataset(req_type, dataset_path, executor_mode, runs, out_path, system=No
                         continue
                     _rec = json.loads(_line)
                     _u = _rec.get("uid")
-                    if _u:
-                        _done_cache[_u] = _rec
+                    if not _u:
+                        continue
+                    if _valid_uids and _u not in _valid_uids:
+                        _rejected += 1      # 不属于本数据集，丢弃
+                        continue
+                    _done_cache[_u] = _rec
             print(f"   [断点续跑] 发现已跑完 {len(_done_cache)} 条用例，将跳过")
+            if _rejected:
+                print(f"   [断点续跑] 忽略 {_rejected} 条不属于当前数据集的记录"
+                      f"（可能是其他系统/旧版本残留）")
         except Exception as _pe:
             print(f"   [断点续跑] 进度文件读取失败，从头开始：{_pe}")
             _done_cache = {}

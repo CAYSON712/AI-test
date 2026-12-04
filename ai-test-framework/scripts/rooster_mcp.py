@@ -17,7 +17,13 @@ Usage:
   python rooster_mcp.py --company-id 11897209476088837 --merchant-id 11897214392730629 \
       call query_datax_total_reports --json '{"relativePeriod":"Today"}'
 
+  # PRD 环境（2026-11-20 接入，凭证/端点整套切换）
+  python rooster_mcp.py --env prd stores
+  python rooster_mcp.py --env prd login --email 895233659@qq.com --password xxx --save-env
+
 Env (.env): ROOSTER_MCP_URL / ROOSTER_MCP_TOKEN / ROOSTER_MCP_COMPANY_ID / ROOSTER_MERCHANT_ID
+PRD 对应: ROOSTER_PRD_MCP_URL / _TOKEN / _COMPANY_ID / _MERCHANT_ID / _LOGIN_URL
+          （--env prd 时整套切换，且不带 --company-id/--merchant-id 时用 PRD 默认店铺）
 Report time zone: America/Los_Angeles (note: total reports use a 05:00 business-day cut).
 
 【跨公司说明】同一 TOKEN 可见多间公司；CompanyId 请求头决定能操作哪间公司。
@@ -63,6 +69,36 @@ MID = os.environ.get("ROOSTER_MERCHANT_ID")
 LOGIN_URL = os.environ.get(
     "ROOSTER_LOGIN_URL",
     "https://roosterpos-test-api.proton-system.com/api/company/account/login")
+
+# ---- 多环境切换（2026-11-20 新增 PRD）----
+# 为什么需要：PRD 与测试环境的 token / companyId / merchantId 互不相通。
+# 拿测试 token 打 PRD 仍能 list_tools（工具清单一样），只是每次调用返回
+# 40100 "EasyPos API Unauthorized"，极易误判成「PRD 端点坏了」。
+# 故三者必须成套切换，--env prd 一次性换掉 URL/TOKEN/CID/MID/LOGIN_URL。
+ENVS = {
+    "test": ("ROOSTER_MCP_URL", "ROOSTER_MCP_TOKEN", "ROOSTER_MCP_COMPANY_ID",
+             "ROOSTER_MERCHANT_ID", "ROOSTER_LOGIN_URL"),
+    "prd": ("ROOSTER_PRD_MCP_URL", "ROOSTER_PRD_MCP_TOKEN",
+            "ROOSTER_PRD_MCP_COMPANY_ID", "ROOSTER_PRD_MERCHANT_ID",
+            "ROOSTER_PRD_LOGIN_URL"),
+}
+
+
+def switch_env(name):
+    """把全局 URL/TOKEN/CID/MID/LOGIN_URL 切换到指定环境。"""
+    global URL, TOKEN, CID, MID, LOGIN_URL
+    keys = ENVS.get(name)
+    if not keys:
+        raise SystemExit(f"未知环境: {name}（可选: {', '.join(ENVS)}）")
+    url_k, tok_k, cid_k, mid_k, login_k = keys
+    url = os.environ.get(url_k)
+    tok = os.environ.get(tok_k)
+    if not url or not tok:
+        raise SystemExit(f"{name} 环境缺配置：需要在 .env 设置 {url_k} / {tok_k}")
+    URL, TOKEN = url, tok
+    CID = os.environ.get(cid_k) or ""
+    MID = os.environ.get(mid_k) or ""
+    LOGIN_URL = os.environ.get(login_k) or LOGIN_URL
 
 L = "orderCreateAt"
 
@@ -610,11 +646,12 @@ def cmd_login(email, password, save_env=False):
               f"call query_datax_total_reports --json '{{\"relativePeriod\":\"Today\"}}'")
 
     if save_env:
-        _update_env("ROOSTER_MCP_TOKEN", tok)
+        p = "ROOSTER_PRD_" if LOGIN_URL == os.environ.get("ROOSTER_PRD_LOGIN_URL") else "ROOSTER_"
+        _update_env(p + "MCP_TOKEN", tok)
         if rows:
-            _update_env("ROOSTER_MCP_COMPANY_ID", str(rows[0]['companyId']))
-            _update_env("ROOSTER_MERCHANT_ID", str(rows[0]['merchantId']))
-        print(f"\n已写回 .env（ROOSTER_MCP_TOKEN / COMPANY_ID / MERCHANT_ID）")
+            _update_env(p + "MCP_COMPANY_ID", str(rows[0]['companyId']))
+            _update_env(p + "MERCHANT_ID", str(rows[0]['merchantId']))
+        print(f"\n已写回 .env（{p}MCP_TOKEN / MCP_COMPANY_ID / MERCHANT_ID）")
 
 
 def _jwt_payload(tok):
@@ -793,6 +830,9 @@ def main():
                         help="直接指定 MCP token（覆盖 .env 的 ROOSTER_MCP_TOKEN）")
 
     ap = argparse.ArgumentParser(description="Rooster POS MCP query", parents=[common])
+    ap.add_argument("--env", default=os.environ.get("ROOSTER_ENV", "test"),
+                    choices=list(ENVS),
+                    help="环境: test(默认) / prd。整套切换 URL/token/companyId/店铺")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("tools", parents=[common])
     # 登录并列出该账号名下全部店铺（最快确认「某账号有哪些店铺」）
@@ -834,6 +874,12 @@ def main():
     sp = sub.add_parser("order", parents=[common])
     sp.add_argument("order_id")
     a = ap.parse_args()
+
+    # 先切环境（换 URL/TOKEN/CID/MID），再用 --company-id 等显式参数覆盖。
+    # 顺序不能反：反了会把 PRD 的默认店铺覆盖回测试环境的默认值。
+    if a.env != "test":
+        switch_env(a.env)
+        print(f"[env] {a.env}  URL={URL}  CompanyId={CID}  MerchantId={MID}")
 
     # 全局上下文：子命令前后都允许传，覆盖 .env 默认值。
     # 跨公司探测时必须 cid+mid 成套切换，否则稳定 40100。

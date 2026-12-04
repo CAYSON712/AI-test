@@ -1,0 +1,279 @@
+# =====================================================================
+# 系统配置：EasyCRM（mcp_setup 自动生成骨架，2026-11-19 17:23）
+# =====================================================================
+# 用途：给 generic_mcp_executor 提供「连接 + 工具 schema」。
+# 注意：「参数包装」已由脚本自动探测填入，勿手改（除非后端改口径）。
+# 生成后请人工补：
+#   1. 探针事实注释（ID 参数形态/必填隐藏参数/恒空或报错的工具/真实可用时间窗等）
+#   2. 可选块（参考 configs/POS_商品管理.yaml / configs/RetailPOS数据查询.yaml）：
+#      公司ID请求头 / 默认上下文参数名 / 实体ID参数名 / 按名搜索工具 / 需ID解析的工具
+#      需要默认上下文参数的工具 / verify / 需要校验的工具
+# =====================================================================
+连接:
+  需求类型: A
+  base_url_env: EASYCRM_MCP_URL
+  token_env: EASYCRM_MCP_TOKEN
+  参数包装: toolParams
+连接演示工具: get_order_summary
+mcp_tools:
+- name: get_order_summary
+  description: 获取订单汇总信息,包括客单价、平均每用户订单数等统计指标。
+  params:
+  - source
+  required: []
+- name: get_member_behavior
+  description: 获取会员的营销行为数据，包括近 90 天邮件打开次数、邮件退订状态、短信送达次数、短信发送失败次数。不含 PII 数据。会员不存在时返回错误。
+  params:
+  - memberId
+  required:
+  - memberId
+- name: get_coupon_performance
+  description: 查询优惠券的使用数据,包括领取数量、使用数量、使用率等。用于分析优惠券ROI。
+  params:
+  - couponId
+  required:
+  - couponId
+- name: update_customer_profile
+  description: 更新会员资料。根据会员ID更新会员的姓名、邮箱、手机号等信息。
+  params:
+  - id
+  - phone
+  - firstName
+  - lastName
+  - email
+  - phoneVerified
+  - emailVerified
+  required:
+  - id
+  - phone
+- name: get_orders
+  description: 按下单时间范围、渠道ID、会员ID分页查询订单信息,包括订单ID、金额、状态、下单时间等。不包含个人身份信息(PII)。返回订单总数和当前页订单列表。
+  params:
+  - startTime
+  - endTime
+  - channelIds
+  - customerIds
+  - pageIndex
+  - pageSize
+  required: []
+- name: create_email_campaign
+  description: 创建邮件营销活动,包括设置活动名称、目标人群、执行时间、邮件主题和内容等。返回创建结果。
+  params:
+  - name
+  - eventType
+  - tagIds
+  - customizeGroupIds
+  - executionDate
+  - isRecurringEvent
+  - emailSubject
+  - emailBody
+  - couponIds
+  required:
+  - name
+  - eventType
+  - executionDate
+  - emailSubject
+  - emailBody
+- name: create_segment
+  description: 创建或更新人群。通过定义筛选条件规则来创建会员分组,用于精准营销。可以设置分组名称、加入类型(与/或)以及详细的筛选条件。
+  params:
+  - id
+  - merchId
+  - name
+  - joinType
+  - isAdvancedMode
+  - rules
+  required:
+  - merchId
+  - name
+- name: add_smart_tag_execution_record
+  description: 添加智能标签执行记录,记录打标操作的去标签数和加标签数等统计信息。
+  params:
+  - merchId
+  - memberCount
+  - tagCount
+  - untagCount
+  - failureCount
+  - failureReason
+  required:
+  - merchId
+  - memberCount
+  - tagCount
+  - untagCount
+- name: get_merchs_by_current_user
+  description: 获取当前登录用户绑定的企业下的店铺列表，包括店铺ID、名称、Logo、时区等信息。
+  params:
+  - toolParams
+  required:
+  - toolParams
+- name: get_store_members
+  description: 获取全店会员分页列表（不含 PII），可按标签过滤。返回会员ID、加入日期、门店名称、标签信息。
+  params:
+  - pageIndex
+  - pageSize
+  - tagFilter
+  required: []
+- name: get_user_transactions
+  description: 获取会员的交易记录汇总,包括订单总数、总消费金额、最后消费时间等。返回脱敏数据,不包含个人身份信息(PII)。
+  params:
+  - customerId
+  required:
+  - customerId
+- name: get_campaign_list
+  description: 查询营销活动列表,支持分页和按名称、状态筛选。返回活动列表和总数。
+  params:
+  - pageIndex
+  - pageSize
+  - name
+  required: []
+- name: search_members
+  description: 依會員線索（手機末 4 碼／姓名關鍵字／Email 關鍵字）反查會員，回傳脫敏候選清單。
+  params:
+  - phoneLast4
+  - nameKeyword
+  - emailKeyword
+  - pageIndex
+  - pageSize
+  required: []
+- name: create_coupon
+  description: 创建新的优惠券,包括设置折扣类型、金额、门槛、数量、有效期等。返回创建结果。
+  params:
+  - name
+  - discountType
+  - discountValue
+  - thresholdAmount
+  - totalNumber
+  - receiveLimit
+  - termDays
+  - customerScopeType
+  - merchLabelIds
+  - groupIds
+  - channelIds
+  - way
+  - notificationDesc
+  - useExplain
+  required:
+  - name
+  - discountType
+  - discountValue
+  - totalNumber
+  - termDays
+- name: get_customer_transactions
+  description: 获取会员的详细交易数据分析，包括订单总数、总消费金额、平均客单价、最近下单时间、取消订单数、热销品项 Top 10、品类分布、时段分布（午餐/晚餐/深夜）、新品订单占比、多店分布、订单趋势（线性回归斜率）。不含
+    PII 数据。
+  params:
+  - customerId
+  - startDate
+  - endDate
+  required:
+  - customerId
+- name: get_store_stats
+  description: 获取指定门店的统计数据，包括平均客单价、假日/平日比率（周末 vs 工作日）、活跃会员数、平均下单频次。不含 PII 数据。门店不存在时返回错误。
+  params:
+  - toolParams
+  required:
+  - toolParams
+- name: get_campaign_performance
+  description: 查询营销活动的执行数据和效果报告,包括发送数量、打开率、点击率等。用于分析历史活动ROI。
+  params:
+  - eventId
+  required:
+  - eventId
+- name: get_customer_profile
+  description: 获取会员的档案信息，包括语言、注册渠道、生日月份、性别、饮食偏好。城市和邮编暂返回空。不含 PII 数据。会员不存在时返回错误。
+  params:
+  - customerId
+  required:
+  - customerId
+- name: create_tag
+  description: 创建新标签,Source固定为Ai。返回操作结果。
+  params:
+  - tagName
+  - tagGroupId
+  required:
+  - tagName
+  - tagGroupId
+- name: get_merch_points_stats
+  description: 获取当前店铺的积分整体情况统计，包括周期内获得/使用积分的会员数、未使用积分总数、有/无积分余额的会员数，支持按不同统计周期查询。
+  params:
+  - period
+  - dateFrom
+  - dateTo
+  required: []
+- name: create_sms_campaign
+  description: 创建短信营销活动,包括设置活动名称、目标人群、执行时间、短信内容等。返回创建结果和短信消耗预估。
+  params:
+  - name
+  - eventType
+  - tagIds
+  - customizeGroupIds
+  - executionDate
+  - isRecurringEvent
+  - smsContent
+  - couponIds
+  required:
+  - name
+  - eventType
+  - executionDate
+  - smsContent
+- name: remove_tag_from_user
+  description: 从指定用户移除标签,返回操作结果。
+  params:
+  - memberId
+  - tagId
+  required:
+  - memberId
+  - tagId
+- name: get_merch_member_stats
+  description: 获取当前店铺的会员统计信息，包括会员总数、近30天活跃会员数、指定周期内新增会员数，支持按门店或渠道分组统计周期内新增会员。
+  params:
+  - period
+  - dateFrom
+  - dateTo
+  - groupBy
+  required: []
+- name: get_member_overview
+  description: 获取会员概览信息,汇总单个会员的资产、消费与偏好,包括积分余额、可用优惠券列表、订单统计(总单量/累计消费/客单价/最近下单日期)、最近一单详情、最常购商品与最常去门店。
+  params:
+  - memberId
+  required:
+  - memberId
+- name: get_customer_points
+  description: 获取会员积分,返回会员的当前积分余额。
+  params:
+  - customerId
+  required:
+  - customerId
+- name: get_tag_list
+  description: '获取店铺标签列表，可按 source 过滤，用于确认 AI 标签定义是否已存在。Source可选: ''AI'' / ''MERCHANT''
+    / ''SYSTEM''。'
+  params:
+  - source
+  required: []
+- name: update_segment
+  description: 更新已有的人群分组。通过指定分组ID来修改会员分组的名称、加入类型和筛选条件。
+  params:
+  - id
+  - merchId
+  - name
+  - joinType
+  - isAdvancedMode
+  - rules
+  required:
+  - id
+  - merchId
+  - name
+- name: create_tag_group
+  description: 创建新标签分组。
+  params:
+  - groupName
+  required:
+  - groupName
+- name: tag_user
+  description: 为指定用户添加标签,返回操作结果。
+  params:
+  - memberId
+  - tagId
+  required:
+  - memberId
+  - tagId

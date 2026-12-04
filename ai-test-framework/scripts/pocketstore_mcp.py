@@ -383,6 +383,137 @@ async def cmd_stores():
         print(f"  {rev.get(sid, '-'):<10} {sid}  {it.get('name')}")
 
 
+def _deep_set(obj, path, value):
+    """按 "pc.home.styles" 这种点分路径写入嵌套 dict。"""
+    keys = path.split(".")
+    cur = obj
+    for k in keys[:-1]:
+        if not isinstance(cur, dict) or k not in cur:
+            return False
+        cur = cur[k]
+    if not isinstance(cur, dict) or keys[-1] not in cur:
+        return False
+    cur[keys[-1]] = value
+    return True
+
+
+def _parse_recolor(spec):
+    """解析配色映射："#ff5722:#2563eb,#1a1a1a:#0f172a" 或 JSON 文件路径。"""
+    pairs = {}
+    s = str(spec or "").strip()
+    if not s:
+        return pairs
+    if s.lower().endswith(".json"):
+        data = json.load(open(s, encoding="utf-8-sig"))
+        return {str(k).lower(): str(v) for k, v in data.items()}
+    for part in s.split(","):
+        if ":" not in part:
+            continue
+        old, new = part.split(":", 1)
+        pairs[old.strip().lower()] = new.strip()
+    return pairs
+
+
+async def cmd_patch_content(a):
+    """读大 payload → 本地替换 → 写回。"""
+    store = resolve_store(a.store) or MID
+    if not store:
+        print("缺少店铺 ID（--store 或 .env 的 POCKETSTORE_MCP_MERCHANT_ID）")
+        return 1
+
+    # 1) 读
+    err, txt = await call(a.get_tool,
+                          {"merchId": store, "templateId": a.tid,
+                           "confirm": True})
+    if err:
+        print(f"读取失败: {txt[:300]}")
+        return 1
+    i = txt.find("{")
+    while i >= 0:
+        try:
+            doc = json.loads(txt[i:])
+            break
+        except Exception:
+            i = txt.find("{", i + 1)
+    else:
+        print(f"无法解析读取结果: {txt[:300]}")
+        return 1
+
+    content = ((doc.get("data") or {}).get("page") or {}).get("content")
+    if not content:
+        print("返回里没有 data.page.content")
+        return 1
+    print(f"读取成功: {len(content)} 字符")
+
+    try:
+        outer = json.loads(content)
+    except Exception as e:
+        print(f"content 不是合法 JSON: {e}")
+        return 1
+
+    before_len = len(content)
+    hits = []
+
+    # 2a) 按路径精确替换
+    if a.patch_json:
+        mapping = json.load(open(a.patch_json, encoding="utf-8-sig"))
+        for path, val in mapping.items():
+            ok = _deep_set(outer, path, val)
+            hits.append(f"  {'OK ' if ok else 'MISS'} {path}")
+            if not ok:
+                print(f"  [warn] 路径不存在: {path}", file=sys.stderr)
+
+    # 2b) 全局字符串替换（在序列化文本上做）
+    if a.patch:
+        raw = json.dumps(outer, ensure_ascii=False)
+        for pair in a.patch:
+            if "=" not in pair:
+                print(f"  [warn] --patch 需为 旧=新 形式: {pair}", file=sys.stderr)
+                continue
+            old, new = pair.split("=", 1)
+            n = raw.count(old)
+            raw = raw.replace(old, new)
+            hits.append(f"  {'OK ' if n else 'MISS'} 替换 {old!r} × {n}")
+        outer = json.loads(raw)
+
+    # 2c) 配色批量替换（对 content+styles 全串生效，不分大小写）
+    if a.css_recolor:
+        pairs = _parse_recolor(a.css_recolor)
+        raw = json.dumps(outer, ensure_ascii=False)
+        low = raw.lower()
+        for old, new in pairs.items():
+            n = low.count(old)
+            if n:
+                import re as _re
+                raw = _re.sub(_re.escape(old), new, raw, flags=_re.I)
+            hits.append(f"  {'OK ' if n else 'MISS'} 配色 {old} → {new} (×{n})")
+        outer = json.loads(raw)
+
+    new_content = json.dumps(outer, ensure_ascii=False)
+    print(f"改后: {len(new_content)} 字符（原 {before_len}，Δ{len(new_content) - before_len:+d}）")
+    for h in hits:
+        print(h)
+
+    if a.dump:
+        with open(a.dump, "w", encoding="utf-8") as f:
+            f.write(new_content)
+        print(f"已落盘: {a.dump}")
+
+    if a.dry_run:
+        print("\n[dry-run] 不写回")
+        return 0
+
+    # 3) 写回
+    err2, txt2 = await call(a.save_tool,
+                            {"merchId": store, "templateId": a.tid,
+                             "content": new_content, "confirm": True})
+    if err2:
+        print(f"\n写回失败: {txt2[:400]}")
+        return 1
+    print(f"\n写回成功: {txt2[:300]}")
+    return 0
+
+
 async def main():
     ap = argparse.ArgumentParser(description="PocketStore MCP 通用查询入口")
     sub = ap.add_subparsers(dest="cmd")
@@ -409,6 +540,33 @@ async def main():
 
     sub.add_parser("stores", help="列账号下店铺 + 别名")
 
+    # ---- 读改写：官网 content 这种「读出来 → 本地改 → 整份写回」的场景 ----
+    # 诞生缘由（2026-11-12）：为改官网内容反复新建 _tmp_*.py 20+ 个，
+    # 每个都在重复「get_website_page_content → json.loads → 改 → save_website_page_draft」。
+    # 按 Skill 约定，这类通用能力应内置入口，不在外面临时加。
+    p_p = sub.add_parser(
+        "patch-content",
+        help="读取大 payload 工具返回 → 套用替换规则 → 写回保存工具（官网 content 改造）")
+    p_p.add_argument("--get-tool", default="get_website_page_content",
+                     help="读取工具名（默认 get_website_page_content）")
+    p_p.add_argument("--tid", required=True, help="templateId（传给读取与保存工具）")
+    p_p.add_argument("--save-tool", default="save_website_page_draft",
+                     help="保存工具名（默认 save_website_page_draft）")
+    p_p.add_argument("--store", help="店铺别名或 uuid（覆盖 merchId）")
+    p_p.add_argument("--patch", action="append", default=[],
+                     metavar="旧=新",
+                     help="全局字符串替换，可多次传；对 content 整串生效")
+    p_p.add_argument("--patch-json", metavar="FILE",
+                     help='按路径精确替换的 JSON 文件，格式：'
+                          '{"pc.home.styles": "...新值...", "mobile.home.styles": "..."}')
+    p_p.add_argument("--css-recolor", metavar="SPEC",
+                     help='配色批量替换，格式 "映射文件.json" 或简写 '
+                          '"旧色1:新色1,旧色2:新色2"（不分大小写）')
+    p_p.add_argument("--dry-run", action="store_true",
+                     help="只改本地并打印差异摘要，不写回")
+    p_p.add_argument("--dump", metavar="FILE",
+                     help="把改后的完整 content 落盘，便于检查")
+
     a = ap.parse_args()
     if not a.cmd:
         ap.print_help()
@@ -434,6 +592,9 @@ async def main():
     if a.cmd == "stores":
         await cmd_stores()
         return 0
+
+    if a.cmd == "patch-content":
+        return await cmd_patch_content(a)
 
     if a.cmd == "call":
         if a.json64:

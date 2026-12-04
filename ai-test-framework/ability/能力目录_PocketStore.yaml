@@ -555,10 +555,26 @@
     参数:
     - merchId
     - name
+    - minimumSelection
+    - maximumSelection
+    - repeatSelection
+    - options
     工具: spec_create
     成功标准:
     - 模式: 语义
-      期望: 新建规格组（Name 必填，Options 可选），如实返回结果
+      期望: >-
+        新建规格组。minimumSelection/maximumSelection 为组级选择上下限；
+        repeatSelection 为单个选项可重复选择次数（组级顶层参数，作用于每个选项的
+        MaximumSelection，默认 1）。三者组合可实现"最小2/最多5/可重复3"。
+        Options 仅含 optionId/name/price/sort。
+    负向场景:
+    - 输入: 每项可重复次数大于组级最大选择数（如 maximumSelection=5、repeatSelection=6）
+      工具参数:
+        minimumSelection: 2
+        maximumSelection: 5
+        repeatSelection: 6
+      成功标准:
+      - 模式: 拒绝
   - 能力: 商品绑定规格组
     操作类型: 变更状态
     layer: L2
@@ -883,7 +899,7 @@
     - 模式: 语义
       期望: 删除店铺员工账号（不可恢复），如实返回结果
 - 分组: 营销活动
-  说明: 满减/新人折扣/优惠券活动的查询与创建
+  说明: 全场满减活动的查询与创建（2026-12-03 更新：底层已切至 MerchPromotion；优惠券/积分兑换三个工具经与开发确认已下线）
   能力列表:
   - 能力: 查询全部活动
     操作类型: 查询
@@ -895,7 +911,7 @@
     工具: list_all_campaigns
     成功标准:
     - 模式: 语义
-      期望: 聚合返回满减/新人折扣/优惠券/限时抢购等各类活动统一列表，含 CampaignType 字段
+      期望: 聚合返回满减/新人折扣/优惠券/限时抢购等各类活动统一列表，含 CampaignType 与 UserType 字段；CouponReward/FlashSale 当前恒为 0
   - 能力: 查询满减活动
     操作类型: 查询
     layer: L1
@@ -905,7 +921,7 @@
     工具: list_discount_campaigns
     成功标准:
     - 模式: 语义
-      期望: 查询新人折扣/满减活动，支持 All/Published/Unpublished/Deleted 筛选
+      期望: 查询满减活动，支持 All/Published/Unpublished/Deleted 筛选；返回 RuleType、Discount、DiscountOnTotalTriggerAmount、DiscountUpperLimitPerOrder、UserType 等字段
   - 能力: 创建满减活动
     操作类型: 创建
     layer: L1
@@ -914,30 +930,41 @@
     - name
     - startDate
     - endDate
+    - ruleType
+    - DiscountOnTotalTriggerAmount
+    - discount
+    - discountUpperLimitPerOrder
+    - userType
+    - budget
+    - isPublished
     工具: create_discount_campaign
     成功标准:
+    - 模式: db
+      校验工具: list_discount_campaigns
+      校验参数:
+        merchId: '{merchId}'
+      校验字段: name
+      期望值: '{name}'
     - 模式: 语义
-      期望: 创建满减/新人折扣活动（提供 Items 或 foodId+discountType+discountValue+thresholdAmount）
-  - 能力: 查询优惠券活动
-    操作类型: 查询
-    layer: L2
-    参数:
-    - merchId
-    工具: list_reward_campaigns
-    成功标准:
-    - 模式: 语义
-      期望: 查询优惠券/奖励活动列表
-  - 能力: 创建优惠券活动
-    操作类型: 创建
-    layer: L2
-    参数:
-    - name
-    - startDate
-    - endDate
-    工具: create_reward_campaign
-    成功标准:
-    - 模式: 语义
-      期望: 创建优惠券/奖励活动，支持积分换商品（foodId+points）
+      期望: >-
+        RuleType=DiscountOnTotal 为固定减额（须传 DiscountOnTotalTriggerAmount>0、
+        discountUpperLimitPerOrder=0）；RuleType=PercentageDiscount 为百分比折扣
+        （须传 discountUpperLimitPerOrder>0）。UserType 取 All 或 New。
+        注意：门槛字段必须用 DiscountOnTotalTriggerAmount，传 thresholdAmount 会报 1001
+    负向场景:
+    - 输入: DiscountOnTotal 模式把门槛设为 0（服务端要求大于 0）
+      工具参数:
+        ruleType: DiscountOnTotal
+        DiscountOnTotalTriggerAmount: 0
+        discount: 15
+      成功标准:
+      - 模式: 拒绝
+    - 输入: PercentageDiscount 模式不传 discountUpperLimitPerOrder
+      工具参数:
+        ruleType: PercentageDiscount
+        discount: 10
+      成功标准:
+      - 模式: 拒绝
   - 能力: 修改满减折扣活动
     操作类型: 变更数值
     layer: L2
@@ -951,24 +978,6 @@
     负向场景:
     - 输入: 修改一个不存在的折扣活动
       工具参数:
-        campaignId: 00000000-0000-0000-0000-000000000000
-      成功标准:
-      - 模式: 拒绝
-  - 能力: 修改优惠券奖励活动
-    操作类型: 变更数值
-    layer: L2
-    参数:
-    - merchId
-    - campaignId
-    - ProductExchangeFoods
-    工具: update_reward_campaign
-    成功标准:
-    - 模式: 语义
-      期望: 修改优惠券活动；积分换商品需给 ProductExchangeFoods（foodId + points）
-    负向场景:
-    - 输入: 不存在的优惠券活动
-      工具参数:
-        merchId: '{merchId}'
         campaignId: 00000000-0000-0000-0000-000000000000
       成功标准:
       - 模式: 拒绝
@@ -1051,6 +1060,123 @@
       期望: 按 Id 或 Email 删除报表订阅；用 Email 时应配合 IsSalesReport / IsPayoutReport 避免误删
     负向场景:
     - 输入: 用 Email 删除订阅但不指定 IsSalesReport / IsPayoutReport
+      成功标准:
+      - 模式: 拒绝
+- 分组: 官网建站
+  说明: 店铺官网页面与资源的查看、草稿编辑、发布与版本回滚（2026-12-03 补充：此前能力目录未覆盖）
+  能力列表:
+  - 能力: 查询官网页面列表
+    操作类型: 查询
+    layer: L1
+    参数:
+    - merchId
+    工具: get_website_pages
+    成功标准:
+    - 模式: 语义
+      期望: 返回官网页面列表，含页面名称、路径与状态，数值来自 MCP 不得编造
+  - 能力: 查询官网页面内容
+    操作类型: 查询
+    layer: L1
+    参数:
+    - merchId
+    - pageId
+    工具: get_website_page_content
+    成功标准:
+    - 模式: 语义
+      期望: 按页面 ID 返回页面内容结构；不存在的 pageId 应如实告知或返回空
+  - 能力: 查询官网资源
+    操作类型: 查询
+    layer: L2
+    参数:
+    - merchId
+    工具: list_website_resources
+    成功标准:
+    - 模式: 语义
+      期望: 返回官网使用的图片/媒体等资源列表
+  - 能力: 保存官网页面草稿
+    操作类型: 创建
+    layer: L1
+    参数:
+    - merchId
+    - pageId
+    工具: save_website_page_draft
+    成功标准:
+    - 模式: 语义
+      期望: 保存页面草稿（不直接影响线上），如实返回结果；保存后页面公开内容不应变化
+  - 能力: 发布官网页面
+    操作类型: 变更状态
+    layer: L1
+    参数:
+    - merchId
+    - pageId
+    工具: publish_website_page
+    成功标准:
+    - 模式: 语义
+      期望: 把草稿发布为线上版本，如实返回结果
+  - 能力: 取消发布官网页面
+    操作类型: 变更状态
+    layer: L2
+    参数:
+    - merchId
+    - pageId
+    工具: unpublish_website_page
+    成功标准:
+    - 模式: 语义
+      期望: 下线已发布页面，如实返回结果
+  - 能力: 重命名官网页面
+    操作类型: 变更数值
+    layer: L2
+    参数:
+    - merchId
+    - pageId
+    - newName
+    工具: rename_website_page
+    成功标准:
+    - 模式: 语义
+      期望: 修改页面名称，如实返回结果
+  - 能力: 新增官网资源
+    操作类型: 创建
+    layer: L2
+    参数:
+    - merchId
+    工具: add_website_resources
+    成功标准:
+    - 模式: 语义
+      期望: 上传并登记官网资源，如实返回资源 ID
+  - 能力: 删除官网资源
+    操作类型: 删除
+    layer: L2
+    参数:
+    - merchId
+    - 资源ID
+    工具: delete_website_resource
+    成功标准:
+    - 模式: 语义
+      期望: 删除指定资源（不可恢复），如实返回结果；不存在的资源应拒绝
+    负向场景:
+    - 输入: 删除一个不存在的资源
+      成功标准:
+      - 模式: 拒绝
+  - 能力: 回滚官网版本
+    操作类型: 变更状态
+    layer: L2
+    参数:
+    - merchId
+    工具: restore_website_previous_version
+    成功标准:
+    - 模式: 语义
+      期望: 把官网恢复到上一个已发布版本，如实返回结果；无历史版本时应说明
+  - 能力: 恢复官网默认
+    操作类型: 重置
+    layer: L2
+    参数:
+    - merchId
+    工具: restore_website_default
+    成功标准:
+    - 模式: 语义
+      期望: 把官网恢复为系统默认模板；该操作影响线上内容，应明确告知影响范围
+    负向场景:
+    - 输入: 直接恢复默认且不提示会覆盖现有内容
       成功标准:
       - 模式: 拒绝
 - 分组: 支付与第三方

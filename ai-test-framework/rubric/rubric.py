@@ -340,7 +340,22 @@ class RubricJudger:
                  # 互斥/择一约束（2026-10-09 补）：如 add_report_subscription 要求
                  #   "At least one report type (IsSalesReport or IsPayoutReport) must be
                  #   enabled" —— 用例把两个开关都关 = 数据集参数组合非法。
-                 "at least one", "must be enabled", "至少一个", "至少需要", "至少启用")
+                 "at least one", "must be enabled", "至少一个", "至少需要", "至少启用",
+                 # ---- 互斥参数组合 / 非法枚举值（2026-11-13 实测补）----
+                 # 场景：生成器在「单参数枚举覆盖」时没清掉基础参数里的另一组时间
+                 #   表达，产出 {startAt, endAt, relativePeriod} 同时存在的用例；
+                 #   或从 JSON Schema 取到了服务端并不接受的枚举值。
+                 #   服务端按规则拒绝（40000），属用例参数自相矛盾 = 数据集问题，
+                 #   不是 AI 系统缺陷。此前这 16 条被归为 ai_system，误导开发。
+                 #   实测报错原文：
+                 #     "relativePeriod cannot be combined with startAt or endAt."
+                 #     "当前报表不支持该排序字段。"（sortField=Quantity）
+                 #     "Unknown 仅用于返回结果，不能作为商品筛选或修改参数。"
+                 "cannot be combined", "cannot be used together",
+                 "mutually exclusive", "不能同时", "不能与", "互斥",
+                 "不支持该排序字段", "不支持该字段", "排序字段",
+                 "仅用于返回结果", "不能作为筛选", "不能作为商品筛选",
+                 "不支持该枚举", "枚举值非法", "not a valid enum")
         env_kw = ("连接", "超时", "timeout", "token", "网络", "exception", "connect",
                   "connection", "refused",
                   # ⚠ 匹配前会把文本 lower + 去空格（见下方 _norm_sp），
