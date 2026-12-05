@@ -36,5 +36,7 @@ ai-test-framework/results/
 ai-test-framework/report/
 ai-test-framework/datasets/*_verify.yaml
 ai-test-framework/datasets/*.bak_*.yaml
+# 数据集改动前备份（_bak_ 前缀），仅本地保留，不入库
+ai-test-framework/datasets/_bak_*
 *.tmp
 *_tmp_*.py

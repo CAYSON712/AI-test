@@ -7180,7 +7180,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -7204,7 +7204,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -7233,7 +7233,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: 1
@@ -7270,7 +7270,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: 1
@@ -7307,7 +7307,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: 1
@@ -7333,7 +7333,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -7362,7 +7362,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -7688,14 +7688,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: &id309
-      - id: null
-        foodId: 183e9b52-59a4-4526-88e5-8891209a4939
-        maxPurchaseQuantity: 1
-        sort: 1
-        discountType: PercentagePrice
-        discountPrice: 1
-        customPrice: 1
   期望:
     intent: 修改满减折扣活动
     params: *id308
@@ -7728,7 +7720,6 @@
       name: AUTOTEST_NAME
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id309
   期望:
     intent: 修改满减折扣活动
     params: *id310
@@ -7761,7 +7752,6 @@
       name: AUTOTEST_NAME
       startDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id309
   期望:
     intent: 修改满减折扣活动
     params: *id311
@@ -7795,14 +7785,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: &id825
-      - id: null
-        foodId: 183e9b52-59a4-4526-88e5-8891209a4939
-        maxPurchaseQuantity: 1
-        sort: 1
-        discountType: PercentagePrice
-        discountPrice: 1
-        customPrice: 1
   期望:
     intent: 修改满减折扣活动
     params: *id312
@@ -20522,7 +20504,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -20567,7 +20549,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -20591,7 +20573,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -20615,7 +20597,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -20660,7 +20642,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -26577,7 +26559,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -27895,7 +27877,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
   期望:
     intent: 修改满减折扣活动
     params: *id826
@@ -29580,7 +29561,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: -1
@@ -29879,7 +29860,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
   期望:
@@ -33314,7 +33295,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: 9999999999999999
@@ -34047,7 +34028,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
   期望:
     intent: 修改满减折扣活动
     params: *id999
@@ -35406,7 +35386,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
   期望:
     intent: 修改满减折扣活动
     params: *id1035
@@ -35754,7 +35733,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: 1
@@ -36545,7 +36524,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: 0
@@ -36741,7 +36720,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
   期望:
     intent: 修改满减折扣活动
     params: *id312
@@ -37104,7 +37082,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
       unknown_param: x
   期望:
     intent: 修改满减折扣活动
@@ -37693,7 +37670,7 @@
       startDate: '2026-12-03T18:41:24Z'
       endDate: '2026-12-10T18:41:24+00:00'
       ruleType: DiscountOnTotal
-      DiscountOnTotalTriggerAmount: 100
+      discountOnTotalTriggerAmount: 100
       discount: 20.0
       discountUpperLimitPerOrder: 0
       budget: abc
@@ -38827,7 +38804,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
   期望:
     intent: 修改满减折扣活动
     params: *id1127
@@ -39715,7 +39691,6 @@
       startDate: '2026-11-18T18:41:24Z'
       endDate: '2026-11-18T18:41:24Z'
       isPublished: true
-      newbieDiscountItems: *id825
   期望:
     intent: 修改满减折扣活动
     params: *id1151

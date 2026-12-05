@@ -921,7 +921,7 @@
     工具: list_discount_campaigns
     成功标准:
     - 模式: 语义
-      期望: 查询满减活动，支持 All/Published/Unpublished/Deleted 筛选；返回 RuleType、Discount、DiscountOnTotalTriggerAmount、DiscountUpperLimitPerOrder、UserType 等字段
+      期望: 查询满减活动，支持 All/Published/Unpublished/Deleted 筛选；返回 RuleType、Discount、discountOnTotalTriggerAmount、DiscountUpperLimitPerOrder、UserType 等字段
   - 能力: 创建满减活动
     操作类型: 创建
     layer: L1
@@ -931,7 +931,7 @@
     - startDate
     - endDate
     - ruleType
-    - DiscountOnTotalTriggerAmount
+    - discountOnTotalTriggerAmount
     - discount
     - discountUpperLimitPerOrder
     - userType
@@ -947,15 +947,15 @@
       期望值: '{name}'
     - 模式: 语义
       期望: >-
-        RuleType=DiscountOnTotal 为固定减额（须传 DiscountOnTotalTriggerAmount>0、
+        RuleType=DiscountOnTotal 为固定减额（须传 discountOnTotalTriggerAmount>0、
         discountUpperLimitPerOrder=0）；RuleType=PercentageDiscount 为百分比折扣
         （须传 discountUpperLimitPerOrder>0）。UserType 取 All 或 New。
-        注意：门槛字段必须用 DiscountOnTotalTriggerAmount，传 thresholdAmount 会报 1001
+        注意：门槛字段必须用 discountOnTotalTriggerAmount，传 thresholdAmount 会报 1001
     负向场景:
     - 输入: DiscountOnTotal 模式把门槛设为 0（服务端要求大于 0）
       工具参数:
         ruleType: DiscountOnTotal
-        DiscountOnTotalTriggerAmount: 0
+        discountOnTotalTriggerAmount: 0
         discount: 15
       成功标准:
       - 模式: 拒绝
