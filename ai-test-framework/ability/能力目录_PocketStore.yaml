@@ -947,24 +947,29 @@
       期望值: '{name}'
     - 模式: 语义
       期望: >-
-        RuleType=DiscountOnTotal 为固定减额（须传 discountOnTotalTriggerAmount>0、
-        discountUpperLimitPerOrder=0）；RuleType=PercentageDiscount 为百分比折扣
-        （须传 discountUpperLimitPerOrder>0）。UserType 取 All 或 New。
-        注意：门槛字段必须用 discountOnTotalTriggerAmount，传 thresholdAmount 会报 1001
+        RuleType=DiscountOnTotal 为固定减额（discountUpperLimitPerOrder 须为 0）；
+        RuleType=PercentageDiscount 为百分比折扣（须传 discountUpperLimitPerOrder>0）。
+        两种模式的 discountOnTotalTriggerAmount 均支持 0（无门槛）与正数（满 X 生效），
+        2026-12-06 实测确认："无门槛减X" 与 "满50打9折" 均可创建成功。
+        UserType 取 All 或 New。门槛字段须用 discountOnTotalTriggerAmount，
+        传旧名 thresholdAmount 或大驼峰 DiscountOnTotalTriggerAmount 均不生效。
     负向场景:
-    - 输入: DiscountOnTotal 模式把门槛设为 0（服务端要求大于 0）
+    - 输入: PercentageDiscount 模式不传 discountUpperLimitPerOrder
+      工具参数:
+        ruleType: PercentageDiscount
+        discountOnTotalTriggerAmount: 0
+        discount: 10
+      成功标准:
+      - 模式: 拒绝
+    - 输入: DiscountOnTotal 模式把 discountUpperLimitPerOrder 设为非 0
       工具参数:
         ruleType: DiscountOnTotal
         discountOnTotalTriggerAmount: 0
         discount: 15
+        discountUpperLimitPerOrder: 10
       成功标准:
-      - 模式: 拒绝
-    - 输入: PercentageDiscount 模式不传 discountUpperLimitPerOrder
-      工具参数:
-        ruleType: PercentageDiscount
-        discount: 10
-      成功标准:
-      - 模式: 拒绝
+      - 模式: 语义
+        期望: 该字段对 DiscountOnTotal 无意义，服务端会静默归 0（不报错），结果等价于不设上限
   - 能力: 修改满减折扣活动
     操作类型: 变更数值
     layer: L2
