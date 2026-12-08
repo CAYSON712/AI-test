@@ -25719,7 +25719,7 @@
       specId: '{SPEC_ID}'
       confirm: true
   对账:
-    read_tool: spec_detail
+    read_tool: spec_list
     compare: field_changed
     id_field: id
     id_from: id
@@ -25735,7 +25735,7 @@
     block: false
     reconcile_result: changed
     说明: 执行前后快照必须不同；完全一致判定为假成功
-  描述: 写后回读对账：spec_update 执行后，通过 spec_detail 校验状态确实改变（field_changed）；弱校验（读接口与写目标不同源）
+  描述: 写后回读对账：spec_update 执行后，通过 spec_list 校验状态确实改变（field_changed）；弱校验（读接口与写目标不同源）
   标签:
   - 对账
   用例ID: A-L2-1034
@@ -26431,7 +26431,7 @@
       name: AUTOTEST_NAME
       confirm: true
   对账:
-    read_tool: spec_detail
+    read_tool: spec_list
     compare: contains_id
     id_field: id
     id_from: id
@@ -26446,7 +26446,7 @@
     block: false
     reconcile_result: changed
     说明: 执行前后快照必须不同；完全一致判定为假成功
-  描述: 写后回读对账：spec_create 执行后，通过 spec_detail 校验状态确实改变（contains_id）；弱校验（读接口与写目标不同源）
+  描述: 写后回读对账：spec_create 执行后，通过 spec_list 校验状态确实改变（contains_id）；弱校验（读接口与写目标不同源）
   标签:
   - 对账
   用例ID: A-L2-1056

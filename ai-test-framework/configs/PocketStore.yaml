@@ -27,13 +27,6 @@ param_enums:
   - Regular
   - Percentage
   - FixedValue
-  discountType:
-  - PercentagePrice
-  - FixedPrice
-  couponType:
-  - Cash
-  - Percentage
-  - ProductExchange
   filterType:
   - All
   - Published
@@ -44,6 +37,12 @@ param_enums:
   - Published
   - UnActive
   - UnPublished
+  ruleType:
+  - DiscountOnTotal
+  - PercentageDiscount
+  userType:
+  - All
+  - New
 param_bools:
 - confirm
 - enabled
@@ -71,9 +70,6 @@ param_bools:
       - categoryId
   时间先后:
     create_discount_campaign:
-      开始: startDate
-      结束: endDate
-    create_reward_campaign:
       开始: startDate
       结束: endDate
   至少一个为真:
@@ -200,7 +196,7 @@ param_bools:
     - name
     - tax
   - write_tool: spec_update
-    read_tool: spec_detail
+    read_tool: spec_list
     compare: field_changed
     id_field: id
     compare_fields:
@@ -316,7 +312,7 @@ param_bools:
     compare: contains_id
     id_field: id
   - write_tool: spec_create
-    read_tool: spec_detail
+    read_tool: spec_list
     compare: contains_id
     id_field: id
     verify_weak: true
@@ -328,10 +324,6 @@ param_bools:
     read_tool: list_store_users
     compare: contains_id
     id_field: merchManagerId
-  - write_tool: create_reward_campaign
-    read_tool: list_reward_campaigns
-    compare: contains_id
-    id_field: id
   - write_tool: create_discount_campaign
     read_tool: list_discount_campaigns
     compare: contains_id
@@ -779,13 +771,6 @@ param_bools:
     主键字段: email
     恢复参数键:
       email: email
-  - 工具: create_reward_campaign
-    快照工具: list_all_campaigns
-    恢复工具: create_reward_campaign
-    快照字段:
-    - name
-    主键参数: id
-    主键字段: id
   - 工具: create_discount_campaign
     快照工具: list_all_campaigns
     恢复工具: create_discount_campaign
@@ -793,18 +778,6 @@ param_bools:
     - name
     主键参数: merchId
     主键字段: id
-  - 工具: update_reward_campaign
-    快照工具: list_all_campaigns
-    主键参数: campaignId
-    主键字段: id
-    快照字段:
-    - name
-    - isPublished
-    恢复参数键:
-      budget: budget
-      name: name
-      status: status
-    备注: 修改前从 list_reward_campaigns 取原活动配置，跑完写回
   新建后清理:
   - 工具: add_extra_fee
     删除工具: delete_extra_fee
@@ -859,10 +832,17 @@ param_bools:
     预生成ID参数: itemId
   - 工具: create_discount_campaign
     删除工具: update_discount_campaign
+    清理方式: 下架
     删除参数:
       campaignId: '{新实体ID}'
       isPublished: false
-    返回ID字段: createdCampaignId
+    返回ID字段: campaignId
+    按标识回查:
+      查询工具: list_discount_campaigns
+      标识参数: name
+      标识字段: name
+      ID字段: id
+    备注: 无 delete_discount_campaign，只能把活动下架(isPublished=false)；店铺活动列表会残留记录，建议定期人工清理
   - 工具: add_store_user
     删除工具: delete_store_user
     删除参数:
@@ -1019,14 +999,12 @@ param_bools:
     原因: 无读取「小费选项」当前值的接口，改后无法验证与还原
   - 工具: set_tip_type
     原因: 无读取「小费类型」当前值的接口，改后无法验证与还原
-  - 工具: create_reward_campaign
-    原因: 无删除优惠券活动的接口（无 delete_reward_campaign）， 创建后无法清理，会永久留下测试活动
   - 工具: set_order_phone_notification
     原因: 无读取该开关状态的接口
   - 工具: set_support_realtime_messaging
     原因: 无读取该开关状态的接口
   - 工具: set_tax_rate
-    原因: tax_list 有缺陷（后台 6 条只返回 1 条），商户默认税率不可读
+    原因: tax_list 曾出现只返回 1 条（后台 6 条）的缺陷，需复核是否已修复；若仍不全则税率不可读，改后无法验证与还原
   - 工具: set_stripe_invoice_note
     原因: 无读取 Stripe 备注的接口
   - 工具: update_brand_story
@@ -1063,6 +1041,8 @@ param_bools:
     原因: 幂等生成类：已有二维码则直接返回不重新生成，无可变更字段可快照/还原；首次生成后才产生新资源，且无删除二维码接口，故按能力缺口跳过写对账
   - 工具: tax_bind_item
     原因: item_detail / item_list 返回里没有税率绑定字段（taxIds），绑定后无法读取当前绑定关系，既无法验证也无法还原
+  - 工具: create_discount_campaign
+    原因: 无 delete_discount_campaign 接口，只能下架(isPublished=false)，活动记录会永久残留在店铺，无法彻底清理
   不可恢复:
   - delete_store_user
   - delete_extra_fee
@@ -1081,14 +1061,11 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
 - name: update_delivery_time_slot
-  description: '更新配送時間、增加12:00時段、配送時間為11:00-21:00、更改開放時間、準備時間改為15分鐘、預計備餐時長、配送時間改為20分鐘、預計送達時長。Update a delivery time slot within a specific delivery area. Locate the slot by AreaId + Day (e.g., "Monday")
-    + SlotIndex (0-based). Only provided fields are modified: open time, close time, preparation minutes, estimated delivery minutes, scheduled delivery time range. Set confirm=false (default) for a change
-    preview; set confirm=true to execute. Requires explicit merchant confirmation.'
+  description: '更新配送時間、增加12:00時段、配送時間為11:00-21:00、更改開放時間、準備時間改為15分鐘、預計備餐時長、配送時間改為20分鐘、預計送達時長。Update a delivery time slot within a specific delivery area. Locate the slot by AreaId + Day (e.g., "Monday") + SlotIndex (0-based). Only provided fields are modified: open time, close time, preparation minutes, estimated delivery minutes, scheduled delivery time range. The resulting times must be valid 24-hour "HH:mm" values with CloseTime later than OpenTime; equal times are only allowed for 00:00-00:00. The resulting time range is validated against the other slots of the same area and day: if it overlaps (including'
   params:
   - merchId
   - areaId
@@ -1099,15 +1076,13 @@ mcp_tools:
   - preparationMinutes
   - estimatedDeliveryMinutes
   - scheduledDeliveryTimeRange
-  - confirm
   required:
   - merchId
   - areaId
   - day
   - slotIndex
 - name: spec_create
-  description: 新建規格組、這個菜有大中小、新增一個規格。Create a new modifier/spec group (FoodParameterGroup). Provide Name (required), optional Options and LocalizedNames. Set confirm=false (default) for a preview; set confirm=true
-    to execute.
+  description: 新建規格組、這個菜有大中小、新增一個規格。Create a new modifier/spec group (FoodParameterGroup). Provide Name (required), optional Options, RepeatSelection (per-option repeat count, default 1), and LocalizedNames. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - specId
@@ -1115,19 +1090,22 @@ mcp_tools:
   - description
   - minimumSelection
   - maximumSelection
+  - repeatSelection
   - sort
   - options
   - localizedNames
-  - confirm
   required:
-  - merchId
   - name
-- name: list_pickup_time_slots
-  description: 查看自提時間列表、有哪些取餐時段。List all pickup time slots for a merchant, organized by day of week. Returns open/close times, preparation minutes, and scheduled pickup time range for each slot. Set confirm=false
-    (default) for a preview; set confirm=true to execute.
+- name: restore_website_previous_version
+  description: 改錯了就一鍵回到上一個發布版本。Rolls the public website back to the previous published version (current and previous versions swap; the rollback takes effect immediately). Only the current, previous and initial versions are retained. Set confirm=false (default) to preview; set confirm=true to roll back.
   params:
   - merchId
-  - confirm
+  required:
+  - merchId
+- name: list_pickup_time_slots
+  description: 查看自提時間列表、有哪些取餐時段。List all pickup time slots for a merchant, organized by day of week. Returns open/close times, preparation minutes, and scheduled pickup time range for each slot. Set confirm=false (default) for a preview; set confirm=true to execute.
+  params:
+  - merchId
   required:
   - merchId
 - name: update_user_status
@@ -1136,32 +1114,26 @@ mcp_tools:
   - merchId
   - merchManagerId
   - isActive
-  - confirm
   required:
   - merchId
   - merchManagerId
   - isActive
 - name: update_store_logo
-  description: 上傳Logo、更換店鋪標誌。Update the store/shop logo image for a merchant. Supports Base64-encoded image strings or image URLs. Only the Logo field is modified; all other store configuration remains
-    unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 上傳Logo、更換店鋪標誌。Update the store/shop logo image for a merchant. Supports Base64-encoded image strings or image URLs. Only the Logo field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newLogo
-  - confirm
   required:
   - merchId
   - newLogo
 - name: get_store_info
-  description: '查看店鋪資料、顯示基本信息。Returns basic store/shop information: name, logo URL, phone number, email, and address. This data is non-sensitive and can be freely queried. Set confirm=false (default) for
-    a preview; set confirm=true to execute.'
+  description: '查看店鋪資料、顯示基本信息。Returns basic store/shop information: name, logo URL, phone number, email, and address. This data is non-sensitive and can be freely queried. Set confirm=false (default) for a preview; set confirm=true to execute.'
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: category_create
-  description: 新建分類、新增一個分類。Create a new category for the merchant. Provide Name (required), optional Description, Sort, MenuIds, BannerUrl, and LocalizedNames. Client should generate a CategoryId GUID.
-    Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  description: 新建分類、新增一個分類。Create a new category for the merchant. Provide Name (required), optional Description, Sort, MenuIds, BannerUrl, and LocalizedNames. Client should generate a CategoryId GUID. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - categoryId
@@ -1171,85 +1143,53 @@ mcp_tools:
   - menuIds
   - bannerUrl
   - localizedNames
-  - confirm
   required:
   - merchId
   - name
 - name: set_delivery_provider_type
-  description: '自行安排配送、改用第三方配送。Set the delivery provider type: ''self'' for self-delivery or ''deli_connect'' for DeliConnect third-party. Set confirm=false (default) for a preview; set confirm=true to
-    execute.'
+  description: '自行安排配送、改用第三方配送。Set the delivery provider type: ''self'' for self-delivery or ''deli_connect'' for DeliConnect third-party. Set confirm=false (default) for a preview; set confirm=true to execute.'
   params:
   - merchId
   - providerType
-  - confirm
   required:
   - merchId
   - providerType
 - name: get_user_detail
-  description: 查看用戶XXX的資料、員工資訊。Get detailed information for a specific store user/staff by ID, including roles, email, phone, name, and status. Set confirm=false (default) for a preview; set confirm=true
-    to execute.
+  description: 查看用戶XXX的資料、員工資訊。Get detailed information for a specific store user/staff by ID, including roles, email, phone, name, and status. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - merchManagerId
-  - confirm
   required:
   - merchId
   - merchManagerId
 - name: set_auto_accept_orders
-  description: 開啟自動接單、關閉自動接單。Enable or disable auto-accept orders for the store. When enabled, incoming orders are automatically accepted. Set confirm=false (default) for a preview; set confirm=true to
-    execute.
+  description: 開啟自動接單、關閉自動接單。Enable or disable auto-accept orders for the store. When enabled, incoming orders are automatically accepted. When disabled, the auto-accept delivery types are cleared as well. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
-- name: update_reward_campaign
-  description: 更新優惠券/獎勵活動，支持積分換商品（ProductExchangeFoods：foodId + points）。Update a coupon campaign. Fetches from GET all then POST api/MerchCouponPromotion/update. For points-to-product exchange, provide
-    ProductExchangeFoods with foodId and points. Set confirm=false (default) for preview; confirm=true to execute.
-  params:
-  - merchId
-  - campaignId
-  - name
-  - startDate
-  - endDate
-  - discount
-  - couponType
-  - numberOfCoupon
-  - published
-  - minimumOrderAmount
-  - maximumDiscount
-  - productExchangeFoods
-  - confirm
-  required:
-  - merchId
-  - campaignId
 - name: set_instant_pickup_only
-  description: 僅支持即時自提、關閉預約自提。Enable or disable instant pickup only mode. When enabled (true), only instant pickup is supported (scheduled pickup is disabled). When disabled (false), both instant and scheduled
-    pickup are supported. Only the IsAsapOnly field is modified. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  description: '僅支持即時自提、關閉預約自提。Enable or disable instant pickup only mode. When enabled (true), only instant pickup is supported (scheduled pickup is disabled). IMPORTANT: enabling this will also turn OFF the "Accept preorder" switch in the merchant''s business settings. When disabled (false), both instant and scheduled pickup are supported (the preorder switch is left untouched). Modifies IsAsapOnly (and AcceptPreorder when enabling). Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.'
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
 - name: update_social_account
-  description: '關聯Instagram、綁定社交賬號。Link or update a social media account for the merchant. Supports: instagram, twitter, facebook, linkedin. If the platform already has a link, it will be updated; otherwise
-    a new link is added. Other platforms'' existing links remain unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
+  description: '關聯Instagram、綁定社交賬號。Link or update a social media account for the merchant. Supports: instagram, twitter, facebook, linkedin. If the platform already has a link, it will be updated; otherwise a new link is added. Other platforms'' existing links remain unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
   params:
   - merchId
   - platform
   - linkUrl
-  - confirm
   required:
   - merchId
   - platform
   - linkUrl
 - name: update_extra_fee
-  description: 修改服務費、更改包裝費。Update an existing extra fee for a merchant. Only provided fields are modified. Set confirm=false (default) for a change preview; set confirm=true to execute. Requires explicit
-    merchant confirmation.
+  description: 修改服務費、更改包裝費。Update an existing extra fee for a merchant. Only provided fields are modified. Set confirm=false (default) for a change preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - feeId
@@ -1259,20 +1199,31 @@ mcp_tools:
   - value
   - isTaxable
   - description
-  - confirm
   required:
   - merchId
   - feeId
 - name: update_store_video
-  description: 上傳視頻、添加店鋪視頻。Upload or update the store/shop display video (BannerVideoUrl) for a merchant. Supports Base64-encoded video strings or video URLs. Only the BannerVideoUrl field is modified;
-    all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 上傳視頻、添加店鋪視頻。Upload or update the store/shop display video (BannerVideoUrl) for a merchant. Supports Base64-encoded video strings or video URLs. Only the BannerVideoUrl field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newVideo
-  - confirm
   required:
   - merchId
   - newVideo
+- name: menu_create
+  description: 新建菜單、新增一個菜單。Create a new menu for the merchant. Provide Name, CategoryIds (required non-empty), OnlineTimes (required non-empty; each slot needs both StartTime and EndTime as HH:mm), and optional LocalizedNames. Client should generate a MenuId GUID. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  params:
+  - merchId
+  - menuId
+  - name
+  - localizedNames
+  - categoryIds
+  - onlineTimes
+  - isActive
+  - sort
+  required:
+  - merchId
+  - name
 - name: item_list
   description: 查看所有商品、店裡有哪些商品。Query paginated item/food list for a merchant. Returns name, price, stock, sales status, and category IDs.
   params:
@@ -1285,30 +1236,12 @@ mcp_tools:
   - pageSize
   required:
   - merchId
-- name: menu_create
-  description: 新建菜單、新增一個菜單。Create a new menu for the merchant. Provide Name (required), optional CategoryIds, OnlineTimes (days + time slots), and LocalizedNames. Client should generate a MenuId GUID. Set
-    confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
-  params:
-  - merchId
-  - menuId
-  - name
-  - localizedNames
-  - categoryIds
-  - onlineTimes
-  - isActive
-  - sort
-  - confirm
-  required:
-  - merchId
-  - name
 - name: add_store_user
-  description: 新增員工、添加後台帳號。Add a new store user/staff account with a phone number and role assignment. Use list_merchant_roles to find available role IDs first. Set confirm=false (default) for a preview;
-    set confirm=true to execute.
+  description: 新增員工、添加後台帳號。Add a new store user/staff account with a phone number and role assignment. Use list_merchant_roles to find available role IDs first. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - phone
   - roleId
-  - confirm
   required:
   - merchId
   - phone
@@ -1318,7 +1251,6 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1326,64 +1258,44 @@ mcp_tools:
   description: 刪除這個菜單。Delete a menu by ID. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - menuId
-  - confirm
   required:
   - menuId
 - name: update_store_name
-  description: 修改店名、店鋪名稱改為。Update the store/shop name for a merchant. Only the Name field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview;
-    set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 修改店名、店鋪名稱改為。Update the store/shop name for a merchant. Only the Name field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newName
-  - confirm
   required:
   - merchId
   - newName
 - name: remove_report_subscription
-  description: 移除報表郵件訂閱。Remove a business report email subscription by Id or Email. When using Email, set IsSalesReport and/or IsPayoutReport to avoid deleting the wrong subscription. Set confirm=false
-    (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  description: '移除報表郵件訂閱。Remove a business report email subscription by Id or Email. Optional MerchId: when provided scope to that shop; when omitted fall back to token/header merchant. When using Email, set IsSalesReport and/or IsPayoutReport to avoid deleting the wrong subscription. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.'
   params:
+  - merchId
   - id
   - email
   - isSalesReport
   - isPayoutReport
-  - confirm
   required: []
-- name: list_reward_campaigns
-  description: 查看優惠券/獎勵活動列表。Query coupon/reward campaigns for a merchant via GET api/MerchCouponPromotion/all.
-  params:
-  - merchId
-  - queryType
-  - pageIndex
-  - pageSize
-  required:
-  - merchId
 - name: item_update_stock
   description: 修改商品庫存。庫存沒了、補貨。Update item stock quantity. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - itemId
   - stock
-  - confirm
   required:
   - itemId
 - name: get_third_party_integrations
   description: 查看第三方接入狀況、會員系統綁定了嗎。Query third-party integration status (e.g., EasyCrm membership system binding). Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: list_my_merchants
-  description: '查看我擁有的所有商家店鋪。List all merchants associated with the current account, including merchant ID, name, address, logo, phone, email, timezone, and type. Important Note: Please call this tool first
-    when you need a MerchId but do not have one.You can use this tool to discover available merchants before calling any tools that require a MerchId.Set confirm=false (default) for a preview; set confirm=true
-    to execute.'
-  params:
-  - confirm
+  description: '查看我擁有的所有商家店鋪。List all merchants associated with the current account, including merchant ID, name, address, logo, phone, email, timezone, and type. Important Note: Please call this tool first when you need a MerchId but do not have one.You can use this tool to discover available merchants before calling any tools that require a MerchId.Set confirm=false (default) for a preview; set confirm=true to execute.'
+  params: []
   required: []
 - name: add_delivery_area
-  description: '增加配送區域、新增DeliveryArea。Add a new delivery area (DeliveryPolygon) to the merchant. Supports two area types: ''circle'' (center point + radius in miles) or ''polygon'' (default square centered
-    at the given lat/lng with side length 2× radius). The new area is appended to existing DeliveryPolygons without affecting them. Set confirm=false (default) for a preview; set confirm=true to execute.
-    Requires explicit merchant confirmation.'
+  description: '增加配送區域、新增DeliveryArea。Add a new delivery area (DeliveryPolygon) to the merchant. Supports two area types: ''circle'' (center point + radius in miles) or ''polygon'' (default square centered at the given lat/lng with side length 2× radius). The new area is appended to existing DeliveryPolygons without affecting them. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.'
   params:
   - merchId
   - name
@@ -1396,7 +1308,6 @@ mcp_tools:
   - minimumAmountToVoidDeliveryFee
   - deliveryFee
   - deliveryFeeTaxable
-  - confirm
   required:
   - merchId
   - name
@@ -1415,35 +1326,45 @@ mcp_tools:
   - merchId
   - categoryId
   - merchFoodIds
-  - confirm
   required:
   - categoryIds
+- name: save_website_page_draft
+  description: 把修改後的官網內容存成草稿（不會上線，商家在後台也能看到同一份草稿）。Saves the full new page content into the merchant's draft. The public website does NOT change; the merchant can preview the returned DraftContent in the conversation, then publish explicitly. When TemplateId is omitted the existing draft is updated, otherwise the published version is used as target. Set confirm=false (default) to preview the change; set confirm=true to save the draft.
+  params:
+  - merchId
+  - templateId
+  - content
+  required:
+  - merchId
+  - content
+- name: rename_website_page
+  description: 修改官網頁面名稱（最多 30 個字）。Renames the stored website page (maximum 30 characters, same as the PS backend editor). This does not publish content. Set confirm=false (default) to preview; set confirm=true to rename.
+  params:
+  - merchId
+  - templateId
+  - newName
+  required:
+  - merchId
 - name: set_store_open_status
-  description: 營業中、暫不營業、切換營業狀態。Set the store/shop business status (open or closed). Use "open" to set the store to Opening (business hours), or "closed" to set it to Closed (temporarily closed). Only the
-    Status field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 營業中、暫不營業、切換營業狀態。Set the store/shop business status (open or closed). Use "open" to set the store to Opening (business hours), or "closed" to set it to Closed (temporarily closed). Only the Status field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - status
-  - confirm
   required:
   - merchId
   - status
 - name: menu_unbind_category
-  description: 從菜單移除這個分類。Remove a single category from a menu. The specified CategoryId will be removed from the menu's bound categories. Set confirm=false (default) for a preview; set confirm=true to execute.
-    Requires explicit merchant confirmation.
+  description: 從菜單移除這個分類。Remove a single category from a menu. The specified CategoryId will be removed from the menu's bound categories. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - menuId
   - categoryId
-  - confirm
   required:
   - menuId
   - categoryId
 - name: menu_publish
-  description: 發布菜單、上線這個菜單、讓顧客看到這個菜單。Publish a menu by setting IsActive=true. Requires at least one category to be bound. Set confirm=false (default) for a preview; set confirm=true to execute. Requires
-    explicit merchant confirmation.
+  description: 發布菜單、上線這個菜單、讓顧客看到這個菜單。Publish a menu by setting IsActive=true. Requires at least one category to be bound. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - menuId
-  - confirm
   required:
   - menuId
 - name: spec_bind_item
@@ -1453,23 +1374,18 @@ mcp_tools:
   - specId
   - itemIds
   - optionPrices
-  - confirm
   required:
-  - merchId
   - specId
   - itemIds
 - name: list_merchant_roles
-  description: 查看可分配的角色、角色列表。List all available roles for a merchant with their IDs and permission counts. Use this to find role IDs before calling add_store_user. Supports optional keyword filtering. Set
-    confirm=false (default) for a preview; set confirm=true to execute.
+  description: 查看可分配的角色、角色列表。List all available roles for a merchant with their IDs and permission counts. Use this to find role IDs before calling add_store_user. Supports optional keyword filtering. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - keyword
-  - confirm
   required:
   - merchId
 - name: add_extra_fee
-  description: 添加服務費、新增包裝費。Add an extra fee (e.g., service fee, packaging fee) to a merchant. The new fee is appended to existing ChargeItems without affecting them. Set confirm=false (default) for a preview;
-    set confirm=true to execute. Requires explicit merchant confirmation.
+  description: 添加服務費、新增包裝費。Add an extra fee (e.g., service fee, packaging fee) to a merchant. The new fee is appended to existing ChargeItems without affecting them. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - name
@@ -1478,7 +1394,6 @@ mcp_tools:
   - value
   - isTaxable
   - description
-  - confirm
   required:
   - merchId
   - name
@@ -1501,7 +1416,6 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1512,7 +1426,6 @@ mcp_tools:
   - merchId
   - categoryId
   - merchFoodIds
-  - confirm
   required:
   - taxIds
 - name: item_delete
@@ -1520,68 +1433,62 @@ mcp_tools:
   params:
   - merchId
   - itemId
-  - confirm
   required:
   - merchId
   - itemId
 - name: list_delivery_areas
-  description: 查看配送區域列表、有哪些配送區。List all delivery areas (DeliveryPolygons) for a merchant. Returns complete configuration for each area including daily delivery time slots with their indices. Use this as
-    a prerequisite query before update_delivery_area (to get AreaId) or update_delivery_time_slot (to get AreaId + Day + SlotIndex). Set confirm=false (default) for a preview; set confirm=true to execute.
+  description: 查看配送區域列表、有哪些配送區。List all delivery areas (DeliveryPolygons) for a merchant. Returns complete configuration for each area including daily delivery time slots with their indices. Use this as a prerequisite query before update_delivery_area (to get AreaId) or update_delivery_time_slot (to get AreaId + Day + SlotIndex). Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
-  - confirm
   required:
   - merchId
+- name: spec_list
+  description: 查看所有規格、規格組列表、有哪些規格。Query merchant spec/modifier groups with options. Pass MerchId to filter a specific shop; when omitted/null, fall back to token/header merchant. Returns SpecId, name, minimumSelection/maximumSelection (group Max Selection), repeatSelection (from first option's maximumSelection, same as merchant portal Repeat Selection), and options (id/name/price). Use SpecId from this list before calling spec_update, spec_delete, or spec_bind_item.
+  params:
+  - merchId
+  required: []
 - name: list_store_users
-  description: 查看所有員工、用戶列表、後台帳號。List all store users/staff accounts with roles, email, phone, and status. Supports keyword search and pagination. Set confirm=false (default) for a preview; set confirm=true
-    to execute.
+  description: 查看所有員工、用戶列表、後台帳號。List all store users/staff accounts with roles, email, phone, and status. Supports keyword search and pagination. Deactivated users are included by default (IgnoreActivatedFilter=true) so they can be re-enabled via update_user_status; set IgnoreActivatedFilter=false to list only enabled users. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - keyword
   - page
   - pageSize
-  - confirm
+  - ignoreActivatedFilter
   required:
   - merchId
 - name: get_store_link
   description: 獲取店鋪連結、我的店鋪網址。Returns the store/shop public link (StoreLink) and QR code link (StoreLinkQrCode). Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: set_delivery_enabled
-  description: '開啟配送、關閉外送、提供配送服務。Enable or disable the delivery service for a merchant. Modifies the DeliveryType: enabling delivery adds Delivery capability, disabling removes it. Pickup capability is
-    preserved when toggling delivery. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
+  description: '開啟配送、關閉外送、提供配送服務。Enable or disable the delivery service for a merchant. Modifies the DeliveryType: enabling delivery adds Delivery capability, disabling removes it. The merchant''s DeliveryTypes collection is updated together with DeliveryType so both stay consistent. Pickup capability is preserved when toggling delivery. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
 - name: set_tax_rate
-  description: 稅率設為10%、修改稅率。Set the tax rate for a merchant. TaxRate is a percentage value (e.g., 10 for 10%, 8.875 for 8.875%). Must be between 0 and 100. Only the Tax field is modified; all other store
-    configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 稅率設為10%、修改稅率。Set the tax rate for a merchant. TaxRate is a percentage value (e.g., 10 for 10%, 8.875 for 8.875%). Must be between 0 and 100. Only the Tax field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - taxRate
-  - confirm
   required:
   - merchId
   - taxRate
 - name: update_store_address
-  description: 修改地址、店鋪地址變更為。Update the store/shop address for a merchant. Only the Address field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview;
-    set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 修改地址、店鋪地址變更為。Update the store/shop address for a merchant. Only the Address field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newAddress
-  - confirm
   required:
   - merchId
   - newAddress
 - name: update_discount_campaign
-  description: 修改滿減活動預算、更新新人折扣活動。Update a newbie discount campaign. Fetches existing campaign then POST update. Set confirm=false (default) for preview; confirm=true to execute.
+  description: 修改全場滿減活動（名稱、預算、規則、發布狀態等）。Update a MerchPromotion campaign. Field changes use POST update; publish status uses publish/unpublish. Set confirm=false (default) for preview; confirm=true to execute.
   params:
   - campaignId
   - name
@@ -1589,23 +1496,25 @@ mcp_tools:
   - endDate
   - budget
   - isPublished
-  - newbieDiscountItems
-  - confirm
+  - ruleType
+  - discount
+  - discountOnTotalTriggerAmount
+  - discountUpperLimitPerOrder
+  - userType
   required:
   - campaignId
 - name: update_store_phone
-  description: 更改電話、電話號碼改成。Update the store/shop phone number for a merchant. Only the Phone field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change
-    preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 更改電話、電話號碼改成。Update the store/shop phone number for a merchant. Only the Phone field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newPhone
-  - confirm
   required:
   - merchId
   - newPhone
 - name: list_report_subscriptions
-  description: 查看報表郵件訂閱、誰會收到銷售或結算報表。Query paginated business report email subscriptions for the merchant. Returns email, send day, and report types (sales/payout).
+  description: '查看報表郵件訂閱、誰會收到銷售或結算報表。Query paginated business report email subscriptions. Optional MerchId: when provided use that shop; when omitted fall back to token/header merchant. Returns email, send day, and report types (sales/payout).'
   params:
+  - merchId
   - pageIndex
   - pageSize
   required: []
@@ -1616,17 +1525,15 @@ mcp_tools:
   required:
   - itemId
 - name: set_pickup_order_threshold
-  description: 自提門檻設為0美元、最低自提金額。Set the minimum order amount threshold for pickup orders. Set to 0 to disable. Set confirm=false (default) for a preview; set confirm=true to execute.
+  description: 自提門檻設為0美元、最低自提金額。Set the minimum order amount threshold for pickup orders. ThresholdAmount is a decimal value and supports cents (e.g. 12.50). Set to 0 to disable. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - thresholdAmount
-  - confirm
   required:
   - merchId
   - thresholdAmount
 - name: item_create
-  description: 新建商品、新增一個商品。Create a new item/food for the merchant. Provide Name and Price (required), optional CategoryIds and LocalizedNames. Set confirm=false (default) for a preview; set confirm=true
-    to execute.
+  description: 新建商品、新增一個商品。Create a new item/food for the merchant. Provide Name and Price (required), optional CategoryIds and LocalizedNames. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - itemId
@@ -1639,24 +1546,26 @@ mcp_tools:
   - localizedNames
   - taxIds
   - banner
-  - confirm
   required:
   - merchId
   - name
+- name: restore_website_default
+  description: 用系統初始模板覆蓋官網草稿（恢復後仍是草稿，要再發布才上線）。Overwrites the merchant's draft with the system default (initial) template. The restored result stays a DRAFT; the public website is unchanged until publish_website_page is called. Returns the restored DraftContent for preview. Set confirm=false (default) to preview; set confirm=true to restore.
+  params:
+  - merchId
+  required:
+  - merchId
 - name: set_free_cancel_before_prep_time
-  description: 設置免費取消時間、接單前多少分鐘可免費取消。Set the free cancellation window before order acceptance. When enabled, customers can cancel for free during the delay period. Set confirm=false (default) for a preview;
-    set confirm=true to execute.
+  description: 設置免費取消時間、接單前多少分鐘可免費取消。Set the free cancellation window before order acceptance. When enabled, customers can cancel for free during the delay period. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - enabled
   - delayMinutes
-  - confirm
   required:
   - merchId
   - enabled
 - name: create_discount_campaign
-  description: 建立滿減活動、做一個滿100減20、新建新人折扣活動。Create a newbie discount / spend-threshold campaign via POST api/MerchNewbieDiscountCampaign/add. Provide Items or flat params foodId + discountType + discountValue
-    + thresholdAmount. Set confirm=false (default) for preview; confirm=true to execute.
+  description: '建立全場折扣活動（滿減/百分比，對齊商家後台活動管理）。Create via POST api/MerchPromotion/create. Threshold field name is DiscountOnTotalTriggerAmount only (never thresholdAmount); same as portal minOrderAmount. Example 满100减20: RuleType=DiscountOnTotal, DiscountOnTotalTriggerAmount=100, Discount=20, DiscountUpperLimitPerOrder=0. Example 满50打9折封顶10: RuleType=PercentageDiscount, DiscountOnTotalTriggerAmount=50, Discount=10, DiscountUpperLimitPerOrder=10. No minimum: DiscountOnTotalTriggerAmount=0. After execute, result echoes persisted RuleType/Discount/DiscountOnTotalTriggerAmount from GET detail. Set confirm=false (def'
   params:
   - merchId
   - id
@@ -1665,24 +1574,28 @@ mcp_tools:
   - endDate
   - budget
   - isPublished
-  - newbieDiscountItems
-  - items
-  - foodId
-  - discountType
-  - discountValue
-  - thresholdAmount
-  - confirm
+  - ruleType
+  - discount
+  - discountOnTotalTriggerAmount
+  - discountUpperLimitPerOrder
+  - userType
   required:
-  - merchId
   - name
   - startDate
   - endDate
+- name: delete_website_resource
+  description: 刪除官網圖片庫裡的素材；若仍被頁面使用會提示可能破圖。Deletes a resource from the website image library (soft delete). If the resource is still referenced by the current draft or published page, the result warns about a broken image. Set confirm=false (default) to preview; set confirm=true to delete.
+  params:
+  - merchId
+  - resourceId
+  required:
+  - merchId
+  - resourceId
 - name: set_order_phone_notification
   description: 開啟訂單電話通知、關閉電話通知。Enable or disable order phone call notifications for new orders. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1691,7 +1604,6 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1704,18 +1616,13 @@ mcp_tools:
   - type
   - tax
   - isDefaultForNewFood
-  - confirm
   required:
   - merchId
-  - name
-  - tax
 - name: set_auto_remind_after_pickup_expiry
-  description: 超過取餐時間幾分鐘後自動提醒、延遲提醒時間。Set the auto-remind delay in minutes after pickup expiry. Set to 0 to disable auto-reminders. Only the PickupTimeoutSystemTimeoutMinutes field is modified. Set confirm=false
-    (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  description: 超過取餐時間幾分鐘後自動提醒、延遲提醒時間。Set the auto-remind delay in minutes after pickup expiry. Set to 0 to disable auto-reminders. Only the PickupTimeoutSystemTimeoutMinutes field is modified. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - delayMinutes
-  - confirm
   required:
   - merchId
   - delayMinutes
@@ -1726,22 +1633,17 @@ mcp_tools:
   required:
   - menuId
 - name: set_pickup_parking_available
-  description: 開啟停車場自提、關閉停車場自提。Enable or disable parking lot pickup service for a merchant. When enabled, sets MerchParkingLotPickupSupportType to OptionalParkingLot and initializes curbside pickup settings.
-    Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  description: 開啟停車場自提、關閉停車場自提。Enable or disable parking lot pickup service for a merchant. When enabled, sets MerchParkingLotPickupSupportType to OptionalParkingLot and initializes curbside pickup settings. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
 - name: generate_store_qr
-  description: 生成QR Code、生成店鋪QR Code。Generate or retrieve the store/shop QR code image. If a QR code already exists, it is returned directly without regeneration. Otherwise, the system generates a PNG QR
-    code from the store link and uploads it to cloud storage. Requires the store to have a StoreLink configured. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit
-    merchant confirmation.
+  description: 生成QR Code、生成店鋪QR Code。Generate or retrieve the store/shop QR code image. If a QR code already exists, it is returned directly without regeneration. Otherwise, the system generates a PNG QR code from the store link and uploads it to cloud storage. Requires the store to have a StoreLink configured. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: tax_list
@@ -1751,15 +1653,12 @@ mcp_tools:
   - search
   - pageIndex
   - pageSize
-  required:
-  - merchId
+  required: []
 - name: delete_delivery_area
-  description: 刪除配送區域、移除DeliveryArea。Delete a delivery area (DeliveryPolygon) from the merchant by its AreaId. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true
-    to execute. Requires explicit merchant confirmation.
+  description: 刪除配送區域、移除DeliveryArea。Delete a delivery area (DeliveryPolygon) from the merchant by its AreaId. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - areaId
-  - confirm
   required:
   - merchId
   - areaId
@@ -1768,7 +1667,6 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1777,7 +1675,6 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1786,56 +1683,44 @@ mcp_tools:
   params:
   - taxId
   - taxIds
-  - confirm
   required: []
 - name: set_preorder_lead_days
-  description: 最少提前0天、最多提前10天、預訂天數設定。Set the minimum and/or maximum number of days in advance for preorders. Leave a field empty to keep its current value. Set confirm=false (default) for a preview; set
-    confirm=true to execute.
+  description: 最少提前0天、最多提前10天、預訂天數設定。Set the minimum and/or maximum number of days in advance for preorders. LeastDays must be less than or equal to MaxDays (validated against the final effective values, including unchanged fields). Leave a field empty to keep its current value. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - leastDays
   - maxDays
-  - confirm
   required:
   - merchId
 - name: get_payment_methods
-  description: 目前支援哪些付款、支付方式設定。Returns all payment methods (Proton Pay, Offline Pay, Gift Card) with their names, enabled/disabled status, and descriptions (fee rates, settlement cycles). Set confirm=false
-    (default) for a preview; set confirm=true to execute.
+  description: 目前支援哪些付款、支付方式設定。Returns all payment methods (Proton Pay, Offline Pay, Gift Card) with their names, enabled/disabled status, and descriptions (fee rates, settlement cycles). Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: set_sales_mode
-  description: '常規銷售模式、指定日期模式、切換銷售模式。Set the store sales mode: ''regular'' for RegularSalesModel or ''fixed_date'' for FixedDateSalesModel. Set confirm=false (default) for a preview; set confirm=true to
-    execute.'
+  description: '常規銷售模式、指定日期模式、切換銷售模式。Set the store sales mode: ''regular'' for RegularSalesModel or ''fixed_date'' for FixedDateSalesModel. Set confirm=false (default) for a preview; set confirm=true to execute.'
   params:
   - merchId
   - mode
-  - confirm
   required:
   - merchId
   - mode
 - name: set_payment_method_enabled
-  description: '開啟Proton Pay、關閉自定義支付。Enable or disable a payment method for the merchant. Supports: proton_pay (Proton Pay online payment), offline_pay (custom/offline payment), gift_card (gift card payment).
-    This operation does NOT involve sensitive credentials — it only toggles the payment method switch. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires
-    explicit merchant confirmation.'
+  description: '開啟Proton Pay、關閉自定義支付。Enable or disable a payment method for the merchant. Supports: proton_pay (Proton Pay online payment), offline_pay (custom/offline payment), gift_card (gift card payment). This operation does NOT involve sensitive credentials — it only toggles the payment method switch. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
   params:
   - merchId
   - paymentType
   - enabled
-  - confirm
   required:
   - merchId
   - paymentType
   - enabled
 - name: set_tip_type
-  description: 小費改為固定值、小費百分比模式。Set the tip calculation type for a merchant. Use "fixed" for fixed-amount tips (IsPercentage=false) or "percentage" for percentage-based tips (IsPercentage=true). Only the
-    SerializeOrderTipsSetting.IsPercentage field is modified. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 小費改為固定值、小費百分比模式。Set the tip calculation type for a merchant. Use "fixed" for fixed-amount tips (IsPercentage=false) or "percentage" for percentage-based tips (IsPercentage=true). Only the SerializeOrderTipsSetting.IsPercentage field is modified. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - tipType
-  - confirm
   required:
   - merchId
   - tipType
@@ -1844,7 +1729,6 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1853,30 +1737,16 @@ mcp_tools:
   params:
   - merchId
   - specId
-  - confirm
   required:
-  - merchId
   - specId
 - name: get_extra_fee
-  description: '获取商家的全部额外费用项。Returns all extra fees (ChargeItems) for a merchant: name, target, fee type, value, taxable status, and description. Set confirm=false (default) for a preview; set confirm=true
-    to execute.'
+  description: '获取商家的全部额外费用项。Returns all extra fees (ChargeItems) for a merchant: name, target, fee type, value, taxable status, and description. Set confirm=false (default) for a preview; set confirm=true to execute.'
   params:
   - merchId
-  - confirm
   required:
   - merchId
-- name: remove_order_notification_email
-  description: 刪除訂單通知郵箱、移除收單郵箱。Remove an order notification email subscriber by ID. Set confirm=false (default) for a preview; set confirm=true to execute.
-  params:
-  - merchId
-  - subscriberId
-  - confirm
-  required:
-  - merchId
-  - subscriberId
 - name: menu_update
-  description: 改菜單名稱、調整上線時間。Update menu properties (name, online times, sort, active status). Only provided fields are modified; category bindings are NOT changed. Set confirm=false (default) for a preview;
-    set confirm=true to execute. Requires explicit merchant confirmation.
+  description: 改菜單名稱、調整上線時間。Update menu properties (name, online times, sort, active status). Only provided fields are modified; category bindings are NOT changed. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - menuId
   - newName
@@ -1885,9 +1755,16 @@ mcp_tools:
   - sort
   - isCatering
   - onlineTimes
-  - confirm
   required:
   - menuId
+- name: remove_order_notification_email
+  description: 刪除訂單通知郵箱、移除收單郵箱。Remove an order notification email subscriber by ID. Set confirm=false (default) for a preview; set confirm=true to execute.
+  params:
+  - merchId
+  - subscriberId
+  required:
+  - merchId
+  - subscriberId
 - name: tax_update
   description: 改稅率名稱、調整稅率值。Update tax rate properties. Fetches existing detail and merges provided fields. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
@@ -1897,25 +1774,22 @@ mcp_tools:
   - type
   - tax
   - isDefaultForNewFood
-  - confirm
   required:
   - merchId
   - taxId
 - name: list_discount_campaigns
-  description: '查看進行中的滿減活動、新人折扣活動列表。Query newbie discount campaigns. FilterType Published = in-progress. Supports FilterType: All, Published, Unpublished, Deleted.'
+  description: '查看全場滿減/促銷活動列表（MerchPromotion）。Query via GET api/MerchPromotion/list?PromotionType=0. Returns RuleType, Discount, DiscountOnTotalTriggerAmount, DiscountUpperLimitPerOrder, UserType from the list DTO. Optional Status: Published, UnPublished, Invalid.'
   params:
   - merchId
-  - filterType
+  - status
   - pageIndex
   - pageSize
-  required:
-  - merchId
+  required: []
 - name: set_allow_customer_cancel_before_prep
   description: 允許顧客在備餐前取消、關閉顧客免費取消。Allow or disallow customers to cancel orders for free before meal preparation starts. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -1924,13 +1798,25 @@ mcp_tools:
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
+- name: add_website_resources
+  description: 把圖片/素材加入官網圖片庫，之後可用在頁面內容裡。Registers 1-20 image/video resources (name + publicly reachable http(s) URL) in the website library. The files must already be hosted on the internet; this tool does not upload binary files. Set confirm=false (default) to preview; set confirm=true to add.
+  params:
+  - merchId
+  - resources
+  required:
+  - merchId
+  - resources
+- name: list_website_resources
+  description: 查看官網圖片庫有哪些素材、哪些正被頁面使用。Lists the merchant's website image/resource library with resource id, name, URL and whether each item is referenced by the current draft or published page (useful before deleting). Set confirm=false (default) for a preview; set confirm=true to execute.
+  params:
+  - merchId
+  required:
+  - merchId
 - name: update_pickup_time_slot
-  description: 修改週一自提時間、更改備餐時間。Update a pickup time slot for a specific day and slot index. Only provided fields are modified. Set confirm=false (default) for a change preview; set confirm=true to execute.
-    Requires explicit merchant confirmation.
+  description: '修改週一自提時間、更改備餐時間。Update a pickup time slot for a specific day and slot index. Only provided fields are modified. The resulting times must be valid 24-hour "HH:mm" values with CloseTime later than OpenTime; equal times are only allowed for 00:00-00:00. The resulting time range is validated against the merchant''s other pickup slots on the same day: if it overlaps (including being already covered by) an existing slot, the request is rejected. Set confirm=false (default) for a change preview; set confirm=true to execute. Requires explicit merchant confirmation.'
   params:
   - merchId
   - day
@@ -1939,33 +1825,27 @@ mcp_tools:
   - closeTime
   - preparationMinutes
   - scheduledPickupTimeRange
-  - confirm
   required:
   - merchId
   - day
   - slotIndex
 - name: update_brand_story
-  description: '修改品牌故事、編輯品牌介紹。Update the store/shop brand story / About Us content for a merchant. Supports multi-language: specify LanguageCode (e.g., "en-US", "zh-CN") for a language variant, or omit
-    it to update the default AboutUs field. Only the AboutUs field (and related multi-language entries) is modified; all other configuration remains unchanged. Set confirm=false (default) for a change preview;
-    set confirm=true to execute the change. Requires explicit merchant confirmation.'
+  description: '修改品牌故事、編輯品牌介紹。Update the store/shop brand story / About Us content for a merchant. Supports multi-language: specify LanguageCode (e.g., "en-US", "zh-CN") for a language variant, or omit it to update the default AboutUs field. Only the AboutUs field (and related multi-language entries) is modified; all other configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
   params:
   - merchId
   - content
   - languageCode
-  - confirm
   required:
   - merchId
   - content
 - name: batch_item_price
-  description: 批量改商品價格。支持全店漲價、按分類打折。Batch update item prices. Supports Regular, Percentage, and FixedValue adjustment types. Provide MerchFoodIds, or MerchId + CategoryId to target all items in a category.
-    Set confirm=false (default) for a preview; set confirm=true to execute.
+  description: 批量改商品價格。支持全店漲價、按分類打折。Batch update item prices. Supports Regular, Percentage, and FixedValue adjustment types. Provide MerchFoodIds, or MerchId + CategoryId to target all items in a category. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - price
   - priceAdjustmentType
   - merchId
   - categoryId
   - merchFoodIds
-  - confirm
   required:
   - price
 - name: add_order_notification_email
@@ -1973,22 +1853,19 @@ mcp_tools:
   params:
   - merchId
   - email
-  - confirm
   required:
   - merchId
   - email
 - name: delete_extra_fee
-  description: 刪除服務費、移除包裝費。Delete an extra fee from a merchant by its FeeId. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant
-    confirmation.
+  description: 刪除服務費、移除包裝費。Delete an extra fee from a merchant by its FeeId. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - feeId
-  - confirm
   required:
   - merchId
   - feeId
 - name: spec_update
-  description: 改規格名稱、選項、選擇限制。Update spec group properties. Fetches current data via list-with-items then saves merged result. Set confirm=false (default) for a preview; set confirm=true to execute.
+  description: 改規格名稱、選項、選擇限制。Update spec group properties. Fetches current data via list-with-items then saves merged result. When providing Options, RepeatSelection is required and is written to every option MaximumSelection (same as merchant portal). Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - specId
@@ -1996,19 +1873,17 @@ mcp_tools:
   - description
   - minimumSelection
   - maximumSelection
+  - repeatSelection
   - sort
   - options
   - localizedNames
-  - confirm
   required:
-  - merchId
   - specId
 - name: tax_bind_item
   description: 這個商品要收稅、把稅率綁到商品上。Bind tax rates to food items via merchFoodIds + taxIds batch-update. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchFoodIds
   - taxIds
-  - confirm
   required:
   - merchFoodIds
   - taxIds
@@ -2017,43 +1892,26 @@ mcp_tools:
   params:
   - itemId
   - categoryIds
-  - confirm
   required:
   - itemId
   - categoryIds
-- name: create_reward_campaign
-  description: 新建優惠券/獎勵活動，支持積分換商品（ProductExchangeFoods：foodId + points）。Create a coupon/reward campaign via POST api/MerchCouponPromotion/create. For points-to-product exchange, provide ProductExchangeFoods
-    with foodId and points. Set confirm=false (default) for preview; confirm=true to execute.
-  params:
-  - id
-  - name
-  - startDate
-  - endDate
-  - discount
-  - couponType
-  - numberOfCoupon
-  - published
-  - minimumOrderAmount
-  - maximumDiscount
-  - productExchangeFoods
-  - confirm
-  required:
-  - name
-  - startDate
-  - endDate
 - name: set_pickup_enabled
-  description: '開啟自提、關閉外帶、提供自提服務。Enable or disable the pickup service for a merchant. Modifies the DeliveryType: enabling pickup adds Pickup capability, disabling removes it. Delivery capability is preserved
-    when toggling pickup. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
+  description: '開啟自提、關閉外帶、提供自提服務。Enable or disable the pickup service for a merchant. Modifies the DeliveryType: enabling pickup adds Pickup capability, disabling removes it. The merchant''s DeliveryTypes collection is updated together with DeliveryType so both stay consistent. Delivery capability is preserved when toggling pickup. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.'
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
+- name: unpublish_website_page
+  description: 把官網下線，公開內容會立即移除。Takes the currently published website offline immediately; the version becomes history. Set confirm=false (default) to preview; set confirm=true only after the merchant explicitly confirms.
+  params:
+  - merchId
+  - templateId
+  required:
+  - merchId
 - name: menu_list
-  description: '查看所有菜單、店裡有哪些菜單。Query paginated menu list for a merchant. Returns menu name, online time summary, category count, and item count. Note: IsActive (published status) is not in the list response
-    — use menu_detail for that.'
+  description: '查看所有菜單、店裡有哪些菜單。Query paginated menu list for a merchant. Returns menu name, online time summary, category count, and item count. Note: IsActive (published status) is not in the list response — use menu_detail for that.'
   params:
   - merchId
   - keyword
@@ -2062,35 +1920,42 @@ mcp_tools:
   required:
   - merchId
 - name: menu_bind_categories
-  description: 把分類加到菜單、這個菜單要顯示哪些分類。Bind categories to a menu by setting the complete list of category IDs. Include both existing and newly added category IDs. Set confirm=false (default) for a preview;
-    set confirm=true to execute. Requires explicit merchant confirmation.
+  description: 把分類加到菜單、這個菜單要顯示哪些分類。Bind categories to a menu by setting the complete list of category IDs. Include both existing and newly added category IDs. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - menuId
   - categoryIds
-  - confirm
   required:
   - menuId
   - categoryIds
-- name: add_report_subscription
-  description: 添加報表郵件訂閱、讓某人收到銷售或結算報表。Add a business report email subscription. Provide Email, SendDay (1-28), IsSalesReport, and IsPayoutReport. Set confirm=false (default) for a preview; set confirm=true
-    to execute. Requires explicit merchant confirmation.
+- name: get_website_page_content
+  description: 讀取官網頁面目前長什麼樣子，用於在對話裡直接預覽修改後的效果。Returns the full stored content (HTML / page-builder payload) of the merchant's website page. When TemplateId is omitted it returns the draft first, then the published version, then the latest history. The content is real draft/live data and can be rendered in the conversation for desktop and mobile preview; an unpublished draft is only visible to this merchant. Set confirm=false (default) for a preview; set confirm=true to read the content.
   params:
+  - merchId
+  - templateId
+  required:
+  - merchId
+- name: add_report_subscription
+  description: '添加報表郵件訂閱、讓某人收到銷售或結算報表。Add a business report email subscription. Optional MerchId: when provided use that shop; when omitted fall back to token/header merchant. Provide Email, SendDay (1-28), IsSalesReport, and IsPayoutReport. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.'
+  params:
+  - merchId
   - email
   - sendDay
   - isSalesReport
   - isPayoutReport
-  - confirm
   required:
   - email
+- name: get_website_pages
+  description: 查看官網目前有哪些頁面、目前線上版本與草稿。Lists all official-website page versions for the merchant (Published / Draft / History) with name, status, version, publish time and content length, plus the current draft and published version IDs. Use get_website_page_content to read the full content. Set confirm=false (default) for a preview; set confirm=true to execute.
+  params:
+  - merchId
+  required:
+  - merchId
 - name: set_tip_options
-  description: 設小費選項1,2,3美元、修改小費額度。Set the tip amount options and default tip for a merchant. TipValues is a list of tip amounts (e.g., [1.00, 2.00, 3.00] for fixed, or [10, 15, 20] for percentages). DefaultTip
-    is optional; if omitted, the first value in TipValues is used as default. Only the SerializeOrderTipsSetting.Values and DefaultValue fields are modified. Set confirm=false (default) for a change preview;
-    set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 設小費選項1,2,3美元、修改小費額度。Set the tip amount options and default tip for a merchant. TipValues is a list of tip amounts (e.g., [1.00, 2.00, 3.00] for fixed, or [10, 15, 20] for percentages). DefaultTip is optional; if omitted, the first value in TipValues is used as default. Only the SerializeOrderTipsSetting.Values and DefaultValue fields are modified. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - tipValues
   - defaultTip
-  - confirm
   required:
   - merchId
   - tipValues
@@ -2101,16 +1966,13 @@ mcp_tools:
   - merchId
   - categoryId
   - merchFoodIds
-  - confirm
   required:
   - stock
 - name: update_store_email
-  description: 修改郵箱、聯絡信箱改為。Update the store/shop contact email for a merchant. Only the Mail field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change
-    preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 修改郵箱、聯絡信箱改為。Update the store/shop contact email for a merchant. Only the Mail field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newEmail
-  - confirm
   required:
   - merchId
   - newEmail
@@ -2120,19 +1982,16 @@ mcp_tools:
   - merchId
   - merchManagerId
   - roleId
-  - confirm
   required:
   - merchId
   - merchManagerId
   - roleId
 - name: delete_pickup_time_slot
-  description: 刪除自提時段、移除取餐時間。Delete a pickup time slot for a specific day and slot index. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires
-    explicit merchant confirmation.
+  description: 刪除自提時段、移除取餐時間。Delete a pickup time slot for a specific day and slot index. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - merchId
   - day
   - slotIndex
-  - confirm
   required:
   - merchId
   - day
@@ -2142,7 +2001,6 @@ mcp_tools:
   params:
   - merchId
   - merchManagerId
-  - confirm
   required:
   - merchId
   - merchManagerId
@@ -2150,7 +2008,6 @@ mcp_tools:
   description: 查看訂單通知郵箱、收單郵箱列表。List all subscribed order notification emails with their IDs. Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: batch_item_status
@@ -2160,32 +2017,27 @@ mcp_tools:
   - merchId
   - categoryId
   - merchFoodIds
-  - confirm
   required:
   - status
 - name: update_cover_image
-  description: 上傳封面圖、更換封面。Update the store/shop cover/banner image for a merchant. Supports Base64-encoded image strings or image URLs. Only the Banner field is modified; all other store configuration remains
-    unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 上傳封面圖、更換封面。Update the store/shop cover/banner image for a merchant. Supports Base64-encoded image strings or image URLs. Only the Banner field is modified; all other store configuration remains unchanged. Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - newCoverImage
-  - confirm
   required:
   - merchId
   - newCoverImage
 - name: category_update
-  description: 改分類名稱、調整排序。Update category properties (name, description, sort, menu bindings, banner). Only provided fields are modified. Set confirm=false (default) for a preview; set confirm=true to execute.
-    Requires explicit merchant confirmation.
+  description: 改分類名稱、調整排序。Update category properties (name, description, sort, menu bindings, banner). Only provided fields are modified. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - categoryId
-  - newName
+  - name
   - description
   - sort
   - menuIds
   - bannerUrl
   - localizedNames
   - status
-  - confirm
   required:
   - categoryId
 - name: update_user_info
@@ -2195,17 +2047,14 @@ mcp_tools:
   - merchManagerId
   - email
   - phone
-  - confirm
   required:
   - merchId
   - merchManagerId
 - name: set_push_to_pos
-  description: 馬上推送訂單到POS、關閉POS推送。Enable or disable immediate push of orders to the POS system. Requires the store to be bound to a POS system first (IsPushToPosBound). Set confirm=false (default) for a
-    preview; set confirm=true to execute.
+  description: 馬上推送訂單到POS、關閉POS推送。Enable or disable immediate push of orders to the POS system. Requires the store to be bound to a POS system first (IsPushToPosBound). Set confirm=false (default) for a preview; set confirm=true to execute.
   params:
   - merchId
   - enabled
-  - confirm
   required:
   - merchId
   - enabled
@@ -2213,22 +2062,17 @@ mcp_tools:
   description: 刪除這個分類。Delete a category by ID. This operation is irreversible. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
   params:
   - categoryId
-  - confirm
   required:
   - categoryId
 - name: list_all_campaigns
-  description: 查看全部類型活動（滿減、新人折扣、優惠券、限時搶購）。Aggregate campaigns from MerchPromotion, NewbieDiscount, CouponPromotion, and FlashSale APIs. Returns a unified list with CampaignType field. Optional Type and
-    Status filters.
+  description: 查看活動管理全場折扣列表（與後台 PromotionType=0 對齊）。Query via GET api/MerchPromotion/list?PromotionType=0. Returns CampaignType=MerchPromotion and UserType when present. Does not include points redemption, newbie discount, flash sale, or coupon promotions. Optional Status filter.
   params:
   - merchId
   - type
   - status
-  required:
-  - merchId
+  required: []
 - name: update_delivery_area
-  description: '修改區域名稱、調整起送價、配送費等。Update an existing delivery area (DeliveryPolygon) by its AreaId. Only provided fields are modified; all other configuration remains unchanged. Supports updating: name,
-    area type (circle/polygon), lat/lng, radius, delivery fee, minimum amounts, taxable flag, enabled state, and ASAP setting. Set confirm=false (default) for a change preview; set confirm=true to execute.
-    Requires explicit merchant confirmation.'
+  description: '修改區域名稱、調整起送價、配送費等。Update an existing delivery area (DeliveryPolygon) by its AreaId. Only provided fields are modified; all other configuration remains unchanged. Supports updating: name, area type (circle/polygon), lat/lng, radius, delivery fee, minimum amounts, taxable flag, enabled state, and ASAP setting. Set confirm=false (default) for a change preview; set confirm=true to execute. Requires explicit merchant confirmation.'
   params:
   - merchId
   - areaId
@@ -2243,21 +2087,17 @@ mcp_tools:
   - deliveryFeeTaxable
   - isEnabled
   - allowAsap
-  - confirm
   required:
   - merchId
   - areaId
 - name: get_bank_account_info
-  description: '查看我的收款帳戶、銀行帳號末四碼。Returns desensitized bank account information: bank name, masked routing number, last 4 digits of account number, account name, and description. Full sensitive data (complete
-    account/routing numbers) is never returned. Set confirm=false (default) for a preview; set confirm=true to execute.'
+  description: '查看我的收款帳戶、銀行帳號末四碼。Returns desensitized bank account information: bank name, masked routing number, last 4 digits of account number, account name, and description. Full sensitive data (complete account/routing numbers) is never returned. Set confirm=false (default) for a preview; set confirm=true to execute.'
   params:
   - merchId
-  - confirm
   required:
   - merchId
 - name: add_pickup_time_slot
-  description: 添加自提時間、新增取餐時段。Add a pickup time slot for specified days of the week. Set OpenTime/CloseTime in "HH:mm" format, PreparationMinutes, and optional ScheduledPickupTimeRange. Set confirm=false
-    (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.
+  description: '添加自提時間、新增取餐時段。Add a pickup time slot for specified days of the week. Set OpenTime/CloseTime as valid 24-hour "HH:mm" times with CloseTime later than OpenTime; equal times are only allowed for the closed slot 00:00-00:00. Also provide PreparationMinutes and optional ScheduledPickupTimeRange. The new range is validated against the merchant''s existing pickup slots on the same day: if it overlaps (including being already covered by) an existing slot, the request is rejected. Set confirm=false (default) for a preview; set confirm=true to execute. Requires explicit merchant confirmation.'
   params:
   - merchId
   - days
@@ -2265,21 +2105,25 @@ mcp_tools:
   - closeTime
   - preparationMinutes
   - scheduledPickupTimeRange
-  - confirm
   required:
   - merchId
   - days
   - openTime
   - closeTime
   - preparationMinutes
+- name: publish_website_page
+  description: 發布官網內容，發布後官網立即生效。Publishes the selected draft/history version and makes it live on the public website IMMEDIATELY. The previous published version becomes history (only current, previous and initial versions are kept). NEVER set confirm=true unless the merchant explicitly confirmed the preview. Set confirm=false (default) to preview what will go live.
+  params:
+  - merchId
+  - templateId
+  required:
+  - merchId
 - name: set_stripe_invoice_note
-  description: 修改Stripe帳單備註、設定備註內容。Set or update the custom Stripe invoice/transaction descriptor for a merchant. This field is non-sensitive and can be freely modified. Provide TransactionDescriptor (the
-    note text) and IsEnabled (whether to enable it). Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
+  description: 修改Stripe帳單備註、設定備註內容。Set or update the custom Stripe invoice/transaction descriptor for a merchant. This field is non-sensitive and can be freely modified. Provide TransactionDescriptor (the note text, 5-22 characters when non-empty; set it to an empty string to clear the note) and IsEnabled (whether to enable it). Set confirm=false (default) for a change preview; set confirm=true to execute the change. Requires explicit merchant confirmation.
   params:
   - merchId
   - transactionDescriptor
   - isEnabled
-  - confirm
   required:
   - merchId
 - name: item_update
@@ -2292,12 +2136,5 @@ mcp_tools:
   - status
   - description
   - localizedNames
-  - confirm
   required:
   - itemId
-- name: spec_list
-  description: spec_list（自动补充）
-  params:
-  - merchId
-  required:
-  - merchId
