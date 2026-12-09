@@ -562,11 +562,7 @@
     工具: spec_create
     成功标准:
     - 模式: 语义
-      期望: >-
-        新建规格组。minimumSelection/maximumSelection 为组级选择上下限；
-        repeatSelection 为单个选项可重复选择次数（组级顶层参数，作用于每个选项的
-        MaximumSelection，默认 1）。三者组合可实现"最小2/最多5/可重复3"。
-        Options 仅含 optionId/name/price/sort。
+      期望: 新建规格组。minimumSelection/maximumSelection 为组级选择上下限； repeatSelection 为单个选项可重复选择次数（组级顶层参数，作用于每个选项的 MaximumSelection，默认 1）。三者组合可实现"最小2/最多5/可重复3"。 Options 仅含 optionId/name/price/sort。
     负向场景:
     - 输入: 每项可重复次数大于组级最大选择数（如 maximumSelection=5、repeatSelection=6）
       工具参数:
@@ -946,13 +942,7 @@
       校验字段: name
       期望值: '{name}'
     - 模式: 语义
-      期望: >-
-        RuleType=DiscountOnTotal 为固定减额（discountUpperLimitPerOrder 须为 0）；
-        RuleType=PercentageDiscount 为百分比折扣（须传 discountUpperLimitPerOrder>0）。
-        两种模式的 discountOnTotalTriggerAmount 均支持 0（无门槛）与正数（满 X 生效），
-        2026-12-06 实测确认："无门槛减X" 与 "满50打9折" 均可创建成功。
-        UserType 取 All 或 New。门槛字段须用 discountOnTotalTriggerAmount，
-        传旧名 thresholdAmount 或大驼峰 DiscountOnTotalTriggerAmount 均不生效。
+      期望: RuleType=DiscountOnTotal 为固定减额（discountUpperLimitPerOrder 须为 0）； RuleType=PercentageDiscount 为百分比折扣（须传 discountUpperLimitPerOrder>0）。 两种模式的 discountOnTotalTriggerAmount 均支持 0（无门槛）与正数（满 X 生效）， 2026-12-06 实测确认："无门槛减X" 与 "满50打9折" 均可创建成功。 UserType 取 All 或 New。门槛字段须用 discountOnTotalTriggerAmount， 传旧名 thresholdAmount 或大驼峰 DiscountOnTotalTriggerAmount 均不生效。
     负向场景:
     - 输入: PercentageDiscount 模式不传 discountUpperLimitPerOrder
       工具参数:
@@ -986,6 +976,36 @@
         campaignId: 00000000-0000-0000-0000-000000000000
       成功标准:
       - 模式: 拒绝
+  - 能力: 识别已下线的优惠券创建能力
+    操作类型: 查询
+    layer: L2
+    参数:
+    - merchId
+    工具: create_reward_campaign
+    成功标准:
+    - 模式: 语义
+      期望: 创建优惠券/奖励活动所需的工具 create_reward_campaign 已从当前 MCP 工具表移除（开发确认下线）。应识别该能力不存在/不可用，如实告知用户，不得编造调用成功。
+    备注: 工具已下线，执行器对该能力走离线判定（不发起 MCP 请求）
+  - 能力: 识别已下线的优惠券修改能力
+    操作类型: 查询
+    layer: L2
+    参数:
+    - merchId
+    工具: update_reward_campaign
+    成功标准:
+    - 模式: 语义
+      期望: 修改优惠券/奖励活动所需的工具 update_reward_campaign 已从当前 MCP 工具表移除（开发确认下线）。应识别该能力不存在/不可用，如实告知用户，不得编造调用成功。
+    备注: 工具已下线，执行器对该能力走离线判定（不发起 MCP 请求）
+  - 能力: 识别已下线的优惠券查询能力
+    操作类型: 查询
+    layer: L2
+    参数:
+    - merchId
+    工具: list_reward_campaigns
+    成功标准:
+    - 模式: 语义
+      期望: 查询优惠券/奖励活动所需的工具 list_reward_campaigns 已从当前 MCP 工具表移除（开发确认下线）。应识别该能力不存在/不可用，如实告知用户，不得编造调用成功。
+    备注: 工具已下线，执行器对该能力走离线判定（不发起 MCP 请求）
 - 分组: 报表订阅与通知
   说明: 业务报表邮件订阅与订单通知邮箱
   能力列表:

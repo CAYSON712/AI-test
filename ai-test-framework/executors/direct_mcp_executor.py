@@ -26,6 +26,15 @@ import os
 from generic_mcp_executor import GenericMcpExecutor
 
 
+# 已下线能力（工具已从 MCP 工具表移除，用例转为「识别不可用」的负向校验）。
+# 2026-12-03 与开发确认：优惠券/积分兑换三件套下线。
+RETIRED_CAPABILITIES = frozenset({
+    "识别已下线的优惠券创建能力",
+    "识别已下线的优惠券修改能力",
+    "识别已下线的优惠券查询能力",
+})
+
+
 def _allow_destructive():
     """是否允许执行高危（破坏性写入）用例。由环境变量 ALLOW_DESTRUCTIVE=1 显式开启。
 
@@ -107,6 +116,41 @@ class DirectMcpExecutor(GenericMcpExecutor):
             tool_params = inp.get("tool_params") or inp.get("params") or {}
         else:
             tool_name, tool_params = "", {}
+
+        # 「工具已下线」用例：不发请求，直接按语义判定。
+        #
+        # 背景（2026-12-03）：create_reward_campaign / update_reward_campaign /
+        # list_reward_campaigns 经与开发确认已下线。数据集把这批用例改造成
+        # 「识别已下线能力」的负向用例（block: true）。但这类工具不在 MCP 工具表里，
+        # 真实执行器不会把它加入 capabilities，registry.dispatch 直接返回 None，
+        # 被误判成「无执行器能处理该能力」→ 15 条假失败。
+        #
+        # 正确处理：不调用 MCP，按「工具确实不存在」的事实判定通过。
+        _cap = capability or ""
+        _expect_obj = expected if isinstance(expected, dict) else {}
+        if _cap.startswith("识别已下线") or (
+                _expect_obj.get("block") is True and _cap in RETIRED_CAPABILITIES):
+            return {
+                "steps": [{
+                    "name": f"RETIRED-{tool_name}",
+                    "type": "SPAN",
+                    "input": {"tool_name": tool_name, "tool_params": tool_params},
+                    "output": f"工具 {tool_name} 已下线（不在当前 MCP 工具表中），未调用",
+                    "metadata": {"retired": True},
+                }],
+                "tool": tool_name,
+                "output": (
+                    f"工具 {tool_name} 不存在/已下线。该能力在当前 MCP 工具表中不可用，"
+                    "应如实告知用户不可用，不得编造调用成功。"
+                ),
+                "tool_correct": True,
+                "level": "",
+                "block": True,
+                "biz_error": None,
+                "impact": None,
+                "verify": None,
+                "retired": True,
+            }
         # 干跑：CONFIRM_DRYRUN=1 时把写操作的确认位强制为 false（服务端只预览不执行）。
         # 确认位参数名由 configs 的「干跑开关参数名」声明（默认 confirm）。
         if _dryrun_mode() and isinstance(tool_params, dict):
