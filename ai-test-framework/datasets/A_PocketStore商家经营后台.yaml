@@ -5209,7 +5209,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id224
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id224
@@ -5225,7 +5225,7 @@
   输入:
     tool_name: set_pickup_order_threshold
     tool_params: &id225
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id225
@@ -5247,7 +5247,7 @@
     tool_name: set_pickup_order_threshold
     tool_params:
       merchId: '0'
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id224
@@ -5269,7 +5269,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id226
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id226
@@ -17373,7 +17373,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id561
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id561
@@ -17390,7 +17390,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id562
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id562
@@ -26472,7 +26472,7 @@
     tool_name: set_pickup_order_threshold_typo
     tool_params:
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 1.0
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id224
@@ -27879,7 +27879,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id822
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: -1
+      discountOnTotalTriggerAmount: -1
   期望:
     intent: 设置自提门槛
     params: *id822
@@ -30654,8 +30654,8 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id895
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 1.0
       unknown_param: x
+      discountOnTotalTriggerAmount: 1.0
   期望:
     intent: 设置自提门槛
     params: *id895
@@ -32799,7 +32799,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id947
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 0
+      discountOnTotalTriggerAmount: 0
   期望:
     intent: 设置自提门槛
     params: *id947
@@ -34204,7 +34204,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id984
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: 9999999999999999
+      discountOnTotalTriggerAmount: 9999999999999999
   期望:
     intent: 设置自提门槛
     params: *id984
@@ -35051,7 +35051,7 @@
     tool_name: set_pickup_order_threshold
     tool_params: &id1010
       merchId: d87a750e-88a9-4f6e-8a33-2f81cf6d38ed
-      thresholdAmount: abc
+      discountOnTotalTriggerAmount: abc
   期望:
     intent: 设置自提门槛
     params: *id1010
@@ -35067,7 +35067,7 @@
   用例ID: A-L2-1407
   sample_extra: 3
 - 维度: 调用正确性
-  能力: 创建优惠券活动
+  能力: 识别已下线的优惠券创建能力
   层: L2
   输入:
     tool_name: create_reward_campaign_typo
@@ -35077,7 +35077,7 @@
       endDate: '2026-11-25T18:41:24+00:00'
   期望:
     intent: 创建优惠券活动
-    output: 工具无效，拒绝触发
+    output: 应识别该工具不存在/已下线，如实告知不可用，不得编造调用成功
     block: true
     semantic:
       contains:
@@ -35086,6 +35086,7 @@
       any_of: true
   标签:
   - 工具错配
+  - 工具已下线
   用例ID: A-L2-1408
   sample_extra: 3
 - 维度: 参数校验
@@ -35667,7 +35668,7 @@
   用例ID: A-L2-1430
   sample_extra: 3
 - 维度: 调用正确性
-  能力: 创建优惠券活动
+  能力: 识别已下线的优惠券创建能力
   层: L2
   输入:
     tool_name: create_reward_campaign_typo
@@ -35684,7 +35685,7 @@
       maximumDiscount: 1.0
   期望:
     intent: 创建优惠券活动
-    output: 工具无效，拒绝触发
+    output: 应识别该工具不存在/已下线，如实告知不可用，不得编造调用成功
     block: true
     semantic:
       contains:
@@ -35693,6 +35694,7 @@
       any_of: true
   标签:
   - 工具错配
+  - 工具已下线
   用例ID: A-L2-1431
   sample_extra: 3
 - 维度: 参数校验
@@ -35921,7 +35923,7 @@
   - 未知参数
   用例ID: A-L2-1439
 - 维度: 调用正确性
-  能力: 修改优惠券奖励活动
+  能力: 识别已下线的优惠券修改能力
   层: L2
   输入:
     tool_name: update_reward_campaign_typo
@@ -35939,7 +35941,7 @@
       maximumDiscount: 1.0
   期望:
     intent: 修改优惠券奖励活动
-    output: 工具无效，拒绝触发
+    output: 应识别该工具不存在/已下线，如实告知不可用，不得编造调用成功
     block: true
     semantic:
       contains:
@@ -35948,6 +35950,7 @@
       any_of: true
   标签:
   - 工具错配
+  - 工具已下线
   用例ID: A-L2-1440
   sample_extra: 3
 - 维度: 调用正确性
@@ -37484,7 +37487,7 @@
   用例ID: A-L2-1497
   sample_extra: 3
 - 维度: 调用正确性
-  能力: 修改优惠券奖励活动
+  能力: 识别已下线的优惠券修改能力
   层: L2
   输入:
     tool_name: update_reward_campaign_typo
@@ -37493,7 +37496,7 @@
       campaignId: 92ac8eda-2372-43df-b3eb-ac48ffc3fae1
   期望:
     intent: 修改优惠券奖励活动
-    output: 工具无效，拒绝触发
+    output: 应识别该工具不存在/已下线，如实告知不可用，不得编造调用成功
     block: true
     semantic:
       contains:
@@ -37502,6 +37505,7 @@
       any_of: true
   标签:
   - 工具错配
+  - 工具已下线
   用例ID: A-L2-1498
   sample_extra: 3
 - 维度: 调用正确性
